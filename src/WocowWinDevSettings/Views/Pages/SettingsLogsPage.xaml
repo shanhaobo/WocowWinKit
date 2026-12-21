@@ -1,0 +1,124 @@
+<Page x:Class="WocowWinDevSettings.Views.Pages.SettingsLogsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      ScrollViewer.CanContentScroll="False"
+      Title="网络、配置与日志">
+    <Grid Margin="4,0,12,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="网络代理、便携配置与运行日志"
+                       FontSize="22"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="配置国内网络代理或 GitHub 镜像前缀、管理绿色便携配置文件 (wocow-config.json) 并查看实时执行日志。"
+                       Opacity="0.72"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+
+        <!-- Network & Mirror Settings -->
+        <ui:Card Grid.Row="1" Margin="0,0,0,12" Padding="14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="165" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="200" />
+                </Grid.ColumnDefinitions>
+
+                <CheckBox Grid.Row="0" Grid.Column="0"
+                          Content="启用 HTTP/SOCKS 代理"
+                          IsChecked="{Binding EnableProxy}"
+                          VerticalAlignment="Center" />
+                <ui:TextBox Grid.Row="0" Grid.Column="1"
+                            Text="{Binding ProxyUrl, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="例如 http://127.0.0.1:7890（同步透传给 winget / GitHub 下载）" />
+
+                <ui:Button Grid.Row="0" Grid.Column="3"
+                           HorizontalAlignment="Stretch"
+                           Content="检测 GitHub DNS 劫持"
+                           Icon="{ui:SymbolIcon Globe24}"
+                           Command="{Binding TestGitHubDnsCommand}" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="GitHub 镜像前缀:" VerticalAlignment="Center" Margin="0,10,0,0" />
+                <ui:TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                            Text="{Binding GitHubMirrorPrefix, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="留空直连；如 https://ghfast.top/ （作用于 PowerShell 7 MSI / Nerd Font 下载）" />
+
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="4" Orientation="Horizontal" Margin="0,12,0,0">
+                    <ui:Button Content="保存配置"
+                               Appearance="Primary"
+                               Icon="{ui:SymbolIcon Save24}"
+                               Margin="0,0,8,0"
+                               Command="{Binding SaveConfigCommand}" />
+                    <ui:Button Content="导入配置..."
+                               Icon="{ui:SymbolIcon FolderOpen24}"
+                               Margin="0,0,8,0"
+                               Command="{Binding ImportConfigCommand}" />
+                    <ui:Button Content="导出配置..."
+                               Icon="{ui:SymbolIcon Share24}"
+                               Margin="0,0,8,0"
+                               Command="{Binding ExportConfigCommand}" />
+                    <ui:Button Content="打开备份目录"
+                               Margin="0,0,8,0"
+                               Command="{Binding OpenBackupsFolderCommand}" />
+                    <ui:Button Content="打开日志目录"
+                               Command="{Binding OpenLogsFolderCommand}" />
+                </StackPanel>
+            </Grid>
+        </ui:Card>
+
+        <!-- Logs Header -->
+        <DockPanel Grid.Row="2" Margin="0,0,0,6">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="实时执行日志"
+                       FontSize="15"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ui:Button Content="复制全部"
+                           Padding="10,4"
+                           FontSize="12"
+                           Margin="0,0,8,0"
+                           Command="{Binding CopyAllLogsCommand}" />
+                <ui:Button Content="清空"
+                           Padding="10,4"
+                           FontSize="12"
+                           Command="{Binding ClearLogsCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Log Viewer -->
+        <Border Grid.Row="3"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                Background="#181825"
+                Padding="8">
+            <ListBox ItemsSource="{Binding LogEntries}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     FontFamily="Consolas, JetBrainsMono NF, Courier New"
+                     FontSize="12"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Formatted}"
+                                   Foreground="{Binding Level, Converter={StaticResource StatusToBrush}}"
+                                   TextWrapping="NoWrap" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</Page>

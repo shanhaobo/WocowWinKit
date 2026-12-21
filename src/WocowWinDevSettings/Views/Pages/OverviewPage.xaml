@@ -1,0 +1,178 @@
+<Page x:Class="WocowWinDevSettings.Views.Pages.OverviewPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      ScrollViewer.CanContentScroll="False"
+      Title="概览与一键执行">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="4,0,12,20">
+            <TextBlock Text="概览与一键装机"
+                       FontSize="24"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <TextBlock Text="按依赖顺序自动完成：用户目录重定向 → PowerShell 7 最新版 / WT / Git → 终端 CLI 工具 → wocowterm-settings 美化 → 其余软件"
+                       Opacity="0.72"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,16" />
+
+            <!-- GitHub DNS Hijack Warning -->
+            <ui:InfoBar Title="检测到 GitHub DNS 回环劫持告警"
+                        Severity="Warning"
+                        IsOpen="{Binding Health.GitHubDnsHijacked, Mode=OneWay}"
+                        IsClosable="False"
+                        Message="{Binding Health.GitHubDnsDetail}"
+                        Margin="0,0,0,14" />
+
+            <!-- Hero Action Card -->
+            <ui:Card Margin="0,0,0,16" Padding="18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock Text="一键全自动配置新机"
+                                   FontSize="17"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Margin="0,4,16,0"
+                                   Opacity="0.78"
+                                   TextWrapping="Wrap">
+                            <Run Text="目标父目录: " />
+                            <Run Text="{Binding TargetParentDirectory}" FontWeight="Medium" />
+                            <Run Text="  |  PowerShell 7: 最新稳定版  |  提示符预设: " />
+                            <Run Text="{Binding PromptPreset}" FontWeight="Medium" />
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button Content="重新体检"
+                                   Icon="{ui:SymbolIcon ArrowClockwise24}"
+                                   Margin="0,0,10,0"
+                                   IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                   Command="{Binding RunHealthCheckCommand}" />
+                        <ui:Button Content="一键按序执行全部"
+                                   Appearance="Primary"
+                                   Icon="{ui:SymbolIcon Play24}"
+                                   Padding="18,9"
+                                   IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                   Command="{Binding RunOneClickPipelineCommand}" />
+                    </StackPanel>
+                </Grid>
+            </ui:Card>
+
+            <!-- Environment Health Grid -->
+            <TextBlock Text="本机环境体检状态"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,10" />
+
+            <UniformGrid Columns="3" Margin="0,0,0,16">
+                <ui:Card Margin="0,0,10,10" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="权限与包管理器" Opacity="0.65" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
+                            <TextBlock Text="运行模式: " />
+                            <TextBlock Text="{Binding Health.ExecutionPrivilegeSummary}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="winget 可用: " />
+                            <TextBlock Text="{Binding Health.WingetAvailable}"
+                                       Foreground="{Binding Health.WingetAvailable, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </StackPanel>
+                </ui:Card>
+
+                <ui:Card Margin="0,0,10,10" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="PowerShell 环境" Opacity="0.65" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
+                            <TextBlock Text="PowerShell 7: " />
+                            <TextBlock Text="{Binding Health.PowerShell7Version}"
+                                       Foreground="{Binding Health.PowerShell7Installed, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="PS 5.1 保留在 PATH: " />
+                            <TextBlock Text="{Binding Health.PowerShell51InPath}"
+                                       Foreground="{Binding Health.PowerShell51InPath, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </StackPanel>
+                </ui:Card>
+
+                <ui:Card Margin="0,0,0,10" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="用户目录重定向" Opacity="0.65" FontSize="12" />
+                        <TextBlock Margin="0,6,0,2" FontWeight="SemiBold">
+                            <Run Text="已到位: " />
+                            <Run Text="{Binding Health.FoldersAtTarget}" />
+                            <Run Text=" / " />
+                            <Run Text="{Binding Health.FoldersTotal}" />
+                        </TextBlock>
+                        <TextBlock Opacity="0.8">
+                            <Run Text="OneDrive 托管目录数: " />
+                            <Run Text="{Binding Health.FoldersOneDriveCount}" />
+                        </TextBlock>
+                    </StackPanel>
+                </ui:Card>
+
+                <ui:Card Margin="0,0,10,0" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="终端基础组件" Opacity="0.65" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
+                            <TextBlock Text="Windows Terminal: " />
+                            <TextBlock Text="{Binding Health.WindowsTerminalInstalled}"
+                                       Foreground="{Binding Health.WindowsTerminalInstalled, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Git for Windows: " />
+                            <TextBlock Text="{Binding Health.GitInstalled}"
+                                       Foreground="{Binding Health.GitInstalled, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                    </StackPanel>
+                </ui:Card>
+
+                <ui:Card Margin="0,0,10,0" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="wocowterm-settings 状态" Opacity="0.65" FontSize="12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
+                            <TextBlock Text="字体 (HKLM): " />
+                            <TextBlock Text="{Binding Health.NerdFontInstalledHklm}"
+                                       Foreground="{Binding Health.NerdFontInstalledHklm, Converter={StaticResource StatusToBrush}}"
+                                       FontWeight="SemiBold" />
+                        </StackPanel>
+                        <TextBlock Opacity="0.85">
+                            <Run Text="当前预设: " />
+                            <Run Text="{Binding Health.CurrentPromptPreset}" FontWeight="SemiBold" />
+                        </TextBlock>
+                    </StackPanel>
+                </ui:Card>
+
+                <ui:Card Margin="0,0,0,0" Padding="14">
+                    <StackPanel>
+                        <TextBlock Text="GitHub 网络解析" Opacity="0.65" FontSize="12" />
+                        <TextBlock Margin="0,6,0,2"
+                                   Text="{Binding Health.GitHubDnsDetail}"
+                                   TextWrapping="Wrap"
+                                   FontSize="12" />
+                    </StackPanel>
+                </ui:Card>
+            </UniformGrid>
+
+            <!-- Execution Order Reference -->
+            <ui:Card Padding="16">
+                <StackPanel>
+                    <TextBlock Text="一键全流程依赖顺序说明" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <TextBlock Text="1. 用户目录重定向（先于 Profile 部署，确保 pwsh 的 $PROFILE 自动指向新文档目录）" Margin="0,2" Opacity="0.85" />
+                    <TextBlock Text="2. 核心基础依赖：PowerShell 7 最新稳定版（GitHub Releases MSI 优先，winget 备选）、Windows Terminal、Git" Margin="0,2" Opacity="0.85" />
+                    <TextBlock Text="3. 终端美化 CLI 工具与运行时（zoxide / fzf / rg / fd / bat / eza / delta / starship / oh-my-posh / fastfetch / Node.js）" Margin="0,2" Opacity="0.85" />
+                    <TextBlock Text="4. wocowterm-settings 编排：拉取 cnb.cool 仓库 → 机器级 HKLM 字体 → PS7 模块 → 配置文件与主题 → Git Delta → WT 配色与默认切 PS7" Margin="0,2" Opacity="0.85" />
+                    <TextBlock Text="5. 安装软件清单中其余开发工具（如 GitHub CLI）与用户自行追加的自定义软件" Margin="0,2" Opacity="0.85" />
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
