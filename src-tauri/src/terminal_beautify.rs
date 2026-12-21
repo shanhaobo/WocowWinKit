@@ -233,7 +233,7 @@ async fn install_nerd_font_hklm(
 
     let download_url = network::rewrite_github_url(&raw_url, &network_cfg.git_hub_mirror_prefix);
     let temp_root = std::env::temp_dir()
-        .join("WocowWinDevSettings")
+        .join("WocowWinKit")
         .join("fonts");
     let zip_path = temp_root.join(&terminal.nerd_font_zip_name);
     let stem = Path::new(&terminal.nerd_font_zip_name)

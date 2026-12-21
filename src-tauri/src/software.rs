@@ -344,7 +344,7 @@ async fn install_via_custom_url(
         .unwrap_or_else(|| format!("{}-installer.exe", cfg.id));
 
     let temp_path = std::env::temp_dir()
-        .join("WocowWinDevSettings")
+        .join("WocowWinKit")
         .join(&file_name);
 
     log.info("Software", format!("正在下载 {}: {url}", cfg.name));

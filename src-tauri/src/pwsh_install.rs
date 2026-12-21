@@ -218,7 +218,7 @@ async fn try_install_latest_via_github_msi(
     };
 
     let download_url = network::rewrite_github_url(&msi_url, &network_cfg.git_hub_mirror_prefix);
-    let temp_dir = std::env::temp_dir().join("WocowWinDevSettings");
+    let temp_dir = std::env::temp_dir().join("WocowWinKit");
     let local_msi = temp_dir.join(&msi_name);
 
     log.info(

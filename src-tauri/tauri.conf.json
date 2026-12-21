@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WocowWinDevSettings",
+  "productName": "WocowWinKit",
   "version": "2.1.1",
-  "identifier": "com.wocow.windevsettings",
+  "identifier": "com.wocow.winkit",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "WocowWinDevSettings v2.1.1 — Windows 个人开发环境配置工具",
+        "title": "WocowWinKit v2.1.1 — Windows 个人开发环境配置工具",
         "width": 1220,
         "height": 790,
         "minWidth": 980,

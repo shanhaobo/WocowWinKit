@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 
 pub fn create_http_client(network: &NetworkSettingsConfig) -> Result<Client, String> {
     let mut builder = Client::builder()
-        .user_agent(format!("WocowWinDevSettings/{APP_VERSION}"))
+        .user_agent(format!("WocowWinKit/{APP_VERSION}"))
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(600));
 

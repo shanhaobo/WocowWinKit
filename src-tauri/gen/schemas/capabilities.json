@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capabilities for WocowWinDevSettings main window","local":true,"windows":["main"],"permissions":["core:default","dialog:default"]}}
+{"default":{"identifier":"default","description":"Default capabilities for WocowWinKit main window","local":true,"windows":["main"],"permissions":["core:default","dialog:default"]}}

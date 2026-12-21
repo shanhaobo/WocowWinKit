@@ -63,9 +63,9 @@ jobs:
             "v$ver"
           }
 
-          $exeName = "WocowWinDevSettings-$tag.exe"
+          $exeName = "WocowWinKit-$tag.exe"
           New-Item -ItemType Directory -Force -Path 'release-assets' | Out-Null
-          Copy-Item 'src-tauri/target/release/wocow-win-dev-settings.exe' "release-assets/$exeName" -Force
+          Copy-Item 'src-tauri/target/release/wocow-win-kit.exe' "release-assets/$exeName" -Force
 
           $hash = (Get-FileHash "release-assets/$exeName" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $exeName" | Set-Content -Path 'release-assets/SHA256SUMS.txt' -NoNewline -Encoding utf8NoBOM
@@ -79,7 +79,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WocowWinDevSettings-${{ steps.pkg.outputs.tag }}-win-x64
+          name: WocowWinKit-${{ steps.pkg.outputs.tag }}-win-x64
           path: release-assets/*
 
       - name: Publish GitHub Release
@@ -93,7 +93,7 @@ jobs:
           $sizeMb = '${{ steps.pkg.outputs.size_mb }}'
 
           $notesLines = @(
-            "## WocowWinDevSettings $tag"
+            "## WocowWinKit $tag"
             ""
             "由 GitHub Actions 自动测试并编译构建的 Windows x64 单文件便携版（体积约 **$sizeMb MB**，复用系统 WebView2，Win11 开箱即用）。"
             ""
@@ -108,7 +108,7 @@ jobs:
             gh release upload $tag "release-assets/$exeName" "release-assets/SHA256SUMS.txt" --clobber
           } else {
             gh release create $tag "release-assets/$exeName" "release-assets/SHA256SUMS.txt" `
-              --title "WocowWinDevSettings $tag" `
+              --title "WocowWinKit $tag" `
               --notes-file 'release-notes.md' `
               --generate-notes
           }

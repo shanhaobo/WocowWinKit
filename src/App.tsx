@@ -466,12 +466,12 @@ export default function App() {
           <div className="mb-4 flex items-center gap-2.5 px-2 pt-1">
             <img
               src="/app-icon.png"
-              alt="WocowWinDevSettings"
+              alt="WocowWinKit"
               className="h-8 w-8 rounded-lg shadow"
             />
             <div className="min-w-0">
               <div className="truncate text-sm font-bold tracking-tight text-[#cdd6f4]">
-                WocowWinDev
+                WocowWinKit
               </div>
               <div className="text-[11px] font-medium text-[#89b4fa]">
                 {paths?.appVersion ?? "v2.1.1"} · Tauri
@@ -715,7 +715,7 @@ export default function App() {
                   onSaveConfig={() => handleSaveConfig()}
                   onImportConfig={async () => {
                     const picked = await open({
-                      title: "导入 WocowWinDevSettings 配置",
+                      title: "导入 WocowWinKit 配置",
                       filters: [{ name: "JSON 配置文件", extensions: ["json"] }],
                     });
                     if (typeof picked === "string") {
@@ -734,7 +734,7 @@ export default function App() {
                   }}
                   onExportConfig={async () => {
                     const target = await save({
-                      title: "导出 WocowWinDevSettings 配置",
+                      title: "导出 WocowWinKit 配置",
                       defaultPath: "wocow-config.json",
                       filters: [{ name: "JSON 配置文件", extensions: ["json"] }],
                     });

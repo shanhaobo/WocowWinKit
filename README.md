@@ -1,4 +1,4 @@
-# WocowWinDevSettings
+# WocowWinKit
 
 Windows 个人习惯与开发环境一键配置工具（**Tauri v2 + Rust + React + TypeScript + Tailwind CSS**，超轻量单文件便携 `.exe`，Win11 开箱即用）。
 
@@ -41,7 +41,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build -- --no-bundle
 ```
 
-生成的单文件可执行程序位于 `publish/WocowWinDevSettings-v2.1.1.exe`。
+生成的单文件可执行程序位于 `publish/WocowWinKit-v2.1.1.exe`。
 
 ### 自动构建与发布（GitHub Actions）
 

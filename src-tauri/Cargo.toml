@@ -1,12 +1,12 @@
 [package]
-name = "wocow-win-dev-settings"
+name = "wocow-win-kit"
 version = "2.1.1"
 description = "Windows 个人习惯与开发环境一键配置工具"
 authors = ["shanhaobo"]
 edition = "2021"
 
 [lib]
-name = "wocow_win_dev_settings_lib"
+name = "wocow_win_kit_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -321,7 +321,7 @@ pub fn run() {
             open_logs_folder,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running WocowWinDevSettings");
+        .expect("error while running WocowWinKit");
 }
 
 #[cfg(test)]
