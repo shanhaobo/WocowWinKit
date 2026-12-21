@@ -1,0 +1,48 @@
+[package]
+name = "wocow-win-dev-settings"
+version = "2.0.1"
+description = "Windows 个人习惯与开发环境一键配置工具"
+authors = ["shanhaobo"]
+edition = "2021"
+
+[lib]
+name = "wocow_win_dev_settings_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "time", "sync", "net", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "socks"] }
+futures-util = "0.3"
+chrono = { version = "0.4", features = ["serde"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+winreg = "0.55"
+ttf-parser = "0.25"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Graphics_Gdi",
+  "Win32_System_Com",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_System_Registry",
+  "Win32_Storage_FileSystem",
+] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
