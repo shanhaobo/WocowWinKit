@@ -7,23 +7,26 @@ import {
   Trash2,
   ChevronDown,
   ChevronRight,
+  Layers,
 } from "lucide-react";
 import type {
   InstallStatus,
+  SoftwareGroup,
   SoftwareInstallSource,
   SoftwareItemConfig,
   SoftwareStatusResult,
 } from "../types";
 
 interface Props {
+  group: SoftwareGroup;
   items: SoftwareItemConfig[];
   statuses: Record<string, SoftwareStatusResult>;
   isBusy: boolean;
   onToggleSelect: (id: string, selected: boolean) => void;
-  onSelectAll: () => void;
-  onSelectCoreOnly: () => void;
-  onDetectAll: () => void;
-  onInstallSelected: () => void;
+  onSelectAllInGroup: () => void;
+  onSelectPresetInGroup: () => void;
+  onDetectGroup: () => void;
+  onInstallSelectedInGroup: () => void;
   onInstallSingle: (item: SoftwareItemConfig) => void;
   onAddItem: (item: SoftwareItemConfig) => void;
   onRemoveItem: (id: string) => void;
@@ -32,7 +35,11 @@ interface Props {
 
 function sourceDisplay(item: SoftwareItemConfig) {
   if (item.source === "PowerShell7Msi") return "GitHub 最新稳定版 MSI / Winget";
-  if (item.source === "Winget") return `winget: ${item.wingetId}`;
+  if (item.source === "Winget") {
+    return item.wingetOverrideArgs?.trim()
+      ? `winget: ${item.wingetId} (含工作负载参数)`
+      : `winget: ${item.wingetId}`;
+  }
   return `URL: ${item.customDownloadUrl}`;
 }
 
@@ -52,24 +59,27 @@ function statusClass(status?: InstallStatus) {
 }
 
 export function SoftwarePage({
+  group,
   items,
   statuses,
   isBusy,
   onToggleSelect,
-  onSelectAll,
-  onSelectCoreOnly,
-  onDetectAll,
-  onInstallSelected,
+  onSelectAllInGroup,
+  onSelectPresetInGroup,
+  onDetectGroup,
+  onInstallSelectedInGroup,
   onInstallSingle,
   onAddItem,
   onRemoveItem,
   onSaveConfig,
 }: Props) {
+  const isDev = group === "dev";
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("常用工具");
+  const [category, setCategory] = useState(isDev ? "开发工具" : "常用工具");
   const [source, setSource] = useState<SoftwareInstallSource>("Winget");
   const [wingetId, setWingetId] = useState("");
+  const [wingetOverrideArgs, setWingetOverrideArgs] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const [detectCmd, setDetectCmd] = useState("");
   const [silentArgs, setSilentArgs] = useState("/S");
@@ -83,10 +93,12 @@ export function SoftwarePage({
     onAddItem({
       id: Math.random().toString(16).slice(2, 10),
       name: name.trim(),
-      category: category.trim() || "自定义软件",
+      group,
+      category: category.trim() || (isDev ? "开发工具" : "常用工具"),
       description: description.trim(),
       source,
       wingetId: wingetId.trim(),
+      wingetOverrideArgs: wingetOverrideArgs.trim(),
       customDownloadUrl: customUrl.trim(),
       silentArgs: silentArgs.trim() || "/S",
       detectCommand: detectCmd.trim(),
@@ -97,6 +109,7 @@ export function SoftwarePage({
 
     setName("");
     setWingetId("");
+    setWingetOverrideArgs("");
     setCustomUrl("");
     setDetectCmd("");
     setDescription("");
@@ -106,10 +119,12 @@ export function SoftwarePage({
     <div className="flex h-full flex-col gap-3.5 overflow-hidden">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#cdd6f4]">
-          软件清单管理（JSON 可扩展）
+          {isDev ? "开发软件（Tauri v2 / Git / SDK）" : "通用软件（终端与日常 CLI）"}
         </h1>
         <p className="mt-1 text-sm text-[#a6adc8]">
-          预置 PowerShell 7 最新稳定版、Windows Terminal、Git、GitHub CLI (gh) 及终端美化所需 CLI 工具；可随时添加自定义 winget 或直链安装包并保存到便携配置。
+          {isDev
+            ? "集中管理 Git、GitHub CLI (gh)、Node.js LTS、Rustup、VS 2022 C++ Build Tools (MSVC)、WebView2 与 .NET 10 SDK，支持一键装齐 Tauri v2 开发环境。"
+            : "预置 PowerShell 7 最新稳定版、Windows Terminal 及现代终端效率 CLI 工具；支持按需自由增删并持久化到 wocow-config.json。"}
         </p>
       </div>
 
@@ -117,31 +132,32 @@ export function SoftwarePage({
       <div className="flex flex-wrap items-center gap-2">
         <button
           disabled={isBusy}
-          onClick={onInstallSelected}
+          onClick={onInstallSelectedInGroup}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#89b4fa] px-4 py-2 text-sm font-semibold text-[#11111b] transition hover:brightness-110 disabled:opacity-50"
         >
           <Download className="h-4 w-4" />
-          安装已勾选软件
+          安装本页已勾选
         </button>
         <button
           disabled={isBusy}
-          onClick={onDetectAll}
+          onClick={onDetectGroup}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#45475a] bg-[#313244]/70 px-3.5 py-2 text-sm text-[#cdd6f4] hover:bg-[#45475a] disabled:opacity-50"
         >
           <RefreshCw className="h-4 w-4" />
           刷新检测
         </button>
         <button
-          onClick={onSelectAll}
+          onClick={onSelectAllInGroup}
           className="rounded-xl border border-[#45475a] bg-[#313244]/50 px-3 py-2 text-xs text-[#cdd6f4] hover:bg-[#45475a]"
         >
-          全选
+          全选本页
         </button>
         <button
-          onClick={onSelectCoreOnly}
-          className="rounded-xl border border-[#45475a] bg-[#313244]/50 px-3 py-2 text-xs text-[#cdd6f4] hover:bg-[#45475a]"
+          onClick={onSelectPresetInGroup}
+          className="inline-flex items-center gap-1 rounded-xl border border-[#cba6f7]/35 bg-[#cba6f7]/10 px-3 py-2 text-xs font-medium text-[#cba6f7] hover:bg-[#cba6f7]/20"
         >
-          仅选核心基础
+          <Layers className="h-3.5 w-3.5" />
+          {isDev ? "仅选 Tauri v2 套件" : "仅选核心基础"}
         </button>
         <button
           onClick={onSaveConfig}
@@ -160,9 +176,9 @@ export function SoftwarePage({
         >
           <span className="inline-flex items-center gap-2">
             {showAdd ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            添加自定义软件到清单
+            {isDev ? "添加自定义开发软件到本页" : "添加自定义通用软件到本页"}
           </span>
-          <span className="text-xs text-[#9399b2]">共 {items.length} 项</span>
+          <span className="text-xs text-[#9399b2]">本页共 {items.length} 项</span>
         </button>
 
         {showAdd && (
@@ -170,13 +186,13 @@ export function SoftwarePage({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="软件名称 *（如 VS Code）"
+              placeholder={isDev ? "软件名称 *（如 VS Code）" : "软件名称 *（如 7-Zip）"}
               className="rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <input
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder="分类（开发工具 / 常用工具）"
+              placeholder={isDev ? "分类（IDE / Tauri v2 开发 / SDK）" : "分类（常用工具 / 系统效率）"}
               className="rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <select
@@ -196,11 +212,18 @@ export function SoftwarePage({
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <input
+              value={wingetOverrideArgs}
+              onChange={(e) => setWingetOverrideArgs(e.target.value)}
+              placeholder="Winget --override 参数（可选，如工作负载参数）"
+              className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
+            />
+            <input
               value={customUrl}
               onChange={(e) => setCustomUrl(e.target.value)}
               placeholder="下载直链（CustomUrl 必填）"
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
+
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={detectCmd}
@@ -216,7 +239,7 @@ export function SoftwarePage({
               />
             </div>
 
-            <div className="flex gap-2 md:col-span-3">
+            <div className="flex gap-2 md:col-span-2">
               <input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -228,7 +251,7 @@ export function SoftwarePage({
                 className="inline-flex items-center gap-1 rounded-lg bg-[#89b4fa] px-4 py-1.5 text-xs font-semibold text-[#11111b] hover:brightness-110"
               >
                 <Plus className="h-3.5 w-3.5" />
-                添加到清单
+                添加到本页
               </button>
             </div>
           </div>
@@ -264,17 +287,33 @@ export function SoftwarePage({
                   <td className="px-3 py-2.5">
                     <div className="font-medium text-[#cdd6f4]">{item.name}</div>
                     {item.description && (
-                      <div className="max-w-[260px] truncate text-[11px] text-[#7f849c]" title={item.description}>
+                      <div
+                        className="max-w-[300px] truncate text-[11px] text-[#7f849c]"
+                        title={item.description}
+                      >
                         {item.description}
                       </div>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    <span className="rounded-md bg-[#313244]/80 px-2 py-0.5 text-[11px] text-[#bac2de]">
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] ${
+                        item.category.includes("Tauri")
+                          ? "bg-[#cba6f7]/15 text-[#cba6f7]"
+                          : "bg-[#313244]/80 text-[#bac2de]"
+                      }`}
+                    >
                       {item.category}
                     </span>
                   </td>
-                  <td className="font-mono-code max-w-[240px] truncate px-3 py-2.5 text-[#a6adc8]" title={sourceDisplay(item)}>
+                  <td
+                    className="font-mono-code max-w-[240px] truncate px-3 py-2.5 text-[#a6adc8]"
+                    title={
+                      item.wingetOverrideArgs
+                        ? `${sourceDisplay(item)}\n--override "${item.wingetOverrideArgs}"`
+                        : sourceDisplay(item)
+                    }
+                  >
                     {sourceDisplay(item)}
                   </td>
                   <td

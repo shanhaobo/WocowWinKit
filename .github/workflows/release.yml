@@ -1,0 +1,114 @@
+name: Build and Release (Windows Portable)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version label (defaults to version in src-tauri/Cargo.toml)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Single-File EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and build frontend
+        run: npm run build
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Tauri v2 single-file executable
+        run: npm run tauri build -- --no-bundle
+
+      - name: Package versioned portable executable & SHA256
+        id: pkg
+        shell: pwsh
+        run: |
+          $cargoToml = Get-Content -Raw 'src-tauri/Cargo.toml'
+          $ver = if ($cargoToml -match '(?m)^version\s*=\s*"([^"]+)"') { $Matches[1] } else { '0.0.0' }
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $env:GITHUB_REF_NAME
+          } elseif (-not [string]::IsNullOrWhiteSpace('${{ inputs.tag }}')) {
+            '${{ inputs.tag }}'
+          } else {
+            "v$ver"
+          }
+
+          $exeName = "WocowWinDevSettings-$tag.exe"
+          New-Item -ItemType Directory -Force -Path 'release-assets' | Out-Null
+          Copy-Item 'src-tauri/target/release/wocow-win-dev-settings.exe' "release-assets/$exeName" -Force
+
+          $hash = (Get-FileHash "release-assets/$exeName" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $exeName" | Set-Content -Path 'release-assets/SHA256SUMS.txt' -NoNewline -Encoding utf8NoBOM
+
+          $sizeMb = [math]::Round((Get-Item "release-assets/$exeName").Length / 1MB, 2)
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Output "exe_name=$exeName" >> $env:GITHUB_OUTPUT
+          Write-Output "size_mb=$sizeMb" >> $env:GITHUB_OUTPUT
+          Write-Output "Built release-assets/$exeName ($sizeMb MB, SHA256=$hash)"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WocowWinDevSettings-${{ steps.pkg.outputs.tag }}-win-x64
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.pkg.outputs.tag }}'
+          $exeName = '${{ steps.pkg.outputs.exe_name }}'
+          $sizeMb = '${{ steps.pkg.outputs.size_mb }}'
+
+          $notesLines = @(
+            "## WocowWinDevSettings $tag"
+            ""
+            "由 GitHub Actions 自动测试并编译构建的 Windows x64 单文件便携版（体积约 **$sizeMb MB**，复用系统 WebView2，Win11 开箱即用）。"
+            ""
+            "### 下载与校验"
+            "- 下载 ``$exeName`` 放至任意目录直接双击运行即可（同级目录自动读写 ``wocow-config.json``、``backups/`` 与 ``logs/``）。"
+            "- 校验文件见 ``SHA256SUMS.txt``。"
+          )
+          ($notesLines -join "`n") | Set-Content -Path 'release-notes.md' -Encoding utf8NoBOM
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "release-assets/$exeName" "release-assets/SHA256SUMS.txt" --clobber
+          } else {
+            gh release create $tag "release-assets/$exeName" "release-assets/SHA256SUMS.txt" `
+              --title "WocowWinDevSettings $tag" `
+              --notes-file 'release-notes.md' `
+              --generate-notes
+          }

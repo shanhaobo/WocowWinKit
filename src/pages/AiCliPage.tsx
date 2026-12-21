@@ -58,7 +58,7 @@ export function AiCliPage({
     <div className="flex h-full flex-col gap-3.5 overflow-hidden">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#cdd6f4]">
-          AI 编程 CLI 安装（PowerShell 命令）
+          AI 软件（PowerShell 安装命令）
         </h1>
         <p className="mt-1 text-sm text-[#a6adc8]">
           集中管理 Antigravity CLI (agy)、OpenAI Codex CLI (codex) 与 Claude Code (claude) 的官方 PowerShell 安装命令：支持一键复制、在内置 PowerShell 后台执行或弹出终端运行，自动透传代理设置。

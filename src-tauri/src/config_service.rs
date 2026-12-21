@@ -1,6 +1,6 @@
 use crate::ai_cli::create_default_ai_cli_tools;
 use crate::models::{
-    AppConfig, SoftwareInstallSource, SoftwareItemConfig, CURRENT_SCHEMA_VERSION,
+    AppConfig, SoftwareGroup, SoftwareInstallSource, SoftwareItemConfig, CURRENT_SCHEMA_VERSION,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -101,17 +101,25 @@ impl ConfigService {
                 }
             }
 
+            let defaults = Self::create_default_software_catalog();
+
             if cfg.schema_version < 2 {
-                let has_gh = cfg.software_catalog.iter().any(|s| {
-                    s.id.eq_ignore_ascii_case("gh") || s.winget_id.eq_ignore_ascii_case("GitHub.cli")
-                });
-                if !has_gh {
-                    if let Some(gh) = Self::create_default_software_catalog()
-                        .into_iter()
-                        .find(|s| s.id == "gh")
-                    {
-                        cfg.software_catalog.push(gh);
+                Self::append_if_missing(&mut cfg.software_catalog, &defaults, "gh");
+            }
+
+            if cfg.schema_version < 3 {
+                // Reassign built-in developer tools from legacy flat list into the Dev group
+                for item in cfg.software_catalog.iter_mut() {
+                    if matches!(item.id.as_str(), "git" | "gh" | "nodejs") {
+                        item.group = SoftwareGroup::Dev;
                     }
+                    if item.id == "nodejs" && item.category == "运行时" {
+                        item.category = "前端 / Tauri v2".to_string();
+                    }
+                }
+
+                for new_id in ["rustup", "msvc-buildtools", "webview2", "dotnet10"] {
+                    Self::append_if_missing(&mut cfg.software_catalog, &defaults, new_id);
                 }
             }
         }
@@ -122,6 +130,24 @@ impl ConfigService {
 
         if cfg.schema_version < CURRENT_SCHEMA_VERSION {
             cfg.schema_version = CURRENT_SCHEMA_VERSION;
+        }
+    }
+
+    fn append_if_missing(
+        catalog: &mut Vec<SoftwareItemConfig>,
+        defaults: &[SoftwareItemConfig],
+        id: &str,
+    ) {
+        let Some(candidate) = defaults.iter().find(|d| d.id == id) else {
+            return;
+        };
+        let exists = catalog.iter().any(|s| {
+            s.id.eq_ignore_ascii_case(&candidate.id)
+                || (!candidate.winget_id.is_empty()
+                    && s.winget_id.eq_ignore_ascii_case(&candidate.winget_id))
+        });
+        if !exists {
+            catalog.push(candidate.clone());
         }
     }
 
@@ -136,13 +162,16 @@ impl ConfigService {
 
     pub fn create_default_software_catalog() -> Vec<SoftwareItemConfig> {
         vec![
+            // ===== 通用软件 (General) =====
             SoftwareItemConfig {
                 id: "pwsh7".into(),
                 name: "PowerShell 7 (最新稳定版)".into(),
+                group: SoftwareGroup::General,
                 category: "核心基础".into(),
                 description: "现代跨平台 PowerShell 7，自动安装/更新至 GitHub 最新稳定版 MSI，保留系统 5.1 不动".into(),
                 source: SoftwareInstallSource::PowerShell7Msi,
                 winget_id: "Microsoft.PowerShell".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "pwsh".into(),
@@ -153,10 +182,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "wt".into(),
                 name: "Windows Terminal".into(),
+                group: SoftwareGroup::General,
                 category: "核心基础".into(),
                 description: "微软现代多标签终端，支持 Catppuccin 配色与 Nerd Font".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "Microsoft.WindowsTerminal".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "wt".into(),
@@ -165,26 +196,14 @@ impl ConfigService {
                 is_selected: true,
             },
             SoftwareItemConfig {
-                id: "git".into(),
-                name: "Git for Windows".into(),
-                category: "核心基础".into(),
-                description: "拉取 wocowterm-settings 仓库与日常开发必备".into(),
-                source: SoftwareInstallSource::Winget,
-                winget_id: "Git.Git".into(),
-                custom_download_url: String::new(),
-                silent_args: "/S".into(),
-                detect_command: "git".into(),
-                is_core_dependency: true,
-                is_terminal_dependency: false,
-                is_selected: true,
-            },
-            SoftwareItemConfig {
                 id: "zoxide".into(),
                 name: "zoxide".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "智能目录跳转 (cd / cdi)".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "ajeetdsouza.zoxide".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "zoxide".into(),
@@ -195,10 +214,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "fzf".into(),
                 name: "fzf".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "命令行模糊搜索 (Ctrl+R / Ctrl+T / Alt+C)".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "junegunn.fzf".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fzf".into(),
@@ -209,10 +230,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "ripgrep".into(),
                 name: "ripgrep (rg)".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "极速文本搜索工具".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "BurntSushi.ripgrep.MSVC".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "rg".into(),
@@ -223,10 +246,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "fd".into(),
                 name: "fd".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "现代化 find 替代工具".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "sharkdp.fd".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fd".into(),
@@ -237,10 +262,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "bat".into(),
                 name: "bat".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "带语法高亮和 Catppuccin 主题的 cat 替代工具".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "sharkdp.bat".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "bat".into(),
@@ -251,10 +278,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "eza".into(),
                 name: "eza".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "带图标与 Git 状态的现代 ls 替代工具 (ll/la/lt)".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "eza-community.eza".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "eza".into(),
@@ -265,10 +294,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "delta".into(),
                 name: "git-delta".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "高亮分栏 Git Diff 分页器".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "dandavison.delta".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "delta".into(),
@@ -279,10 +310,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "starship".into(),
                 name: "Starship".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "双行 Catppuccin 提示符引擎（可选预设）".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "Starship.Starship".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "starship".into(),
@@ -293,10 +326,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "ohmyposh".into(),
                 name: "Oh My Posh".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "默认 rainbow / catppuccin 提示符引擎".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "JanDeDobbeleer.OhMyPosh".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "oh-my-posh".into(),
@@ -307,10 +342,12 @@ impl ConfigService {
             SoftwareItemConfig {
                 id: "fastfetch".into(),
                 name: "Fastfetch".into(),
+                group: SoftwareGroup::General,
                 category: "终端美化 CLI".into(),
                 description: "Catppuccin Mocha 风格系统信息卡 (ff/neofetch)".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "Fastfetch-cli.Fastfetch".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fastfetch".into(),
@@ -318,13 +355,49 @@ impl ConfigService {
                 is_terminal_dependency: true,
                 is_selected: true,
             },
+
+            // ===== 开发软件 (Dev) =====
+            SoftwareItemConfig {
+                id: "git".into(),
+                name: "Git for Windows".into(),
+                group: SoftwareGroup::Dev,
+                category: "版本控制".into(),
+                description: "拉取 wocowterm-settings 仓库与日常开发必备".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "Git.Git".into(),
+                winget_override_args: String::new(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "git".into(),
+                is_core_dependency: true,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
+            SoftwareItemConfig {
+                id: "gh".into(),
+                name: "GitHub CLI (gh)".into(),
+                group: SoftwareGroup::Dev,
+                category: "版本控制".into(),
+                description: "GitHub 官方命令行工具（PR / Issue / Release / Actions / 仓库管理）".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "GitHub.cli".into(),
+                winget_override_args: String::new(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "gh".into(),
+                is_core_dependency: false,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
             SoftwareItemConfig {
                 id: "nodejs".into(),
                 name: "Node.js LTS".into(),
-                category: "运行时".into(),
-                description: "wocowterm-settings 及 claude-hud 所需运行时".into(),
+                group: SoftwareGroup::Dev,
+                category: "前端 / Tauri v2".into(),
+                description: "Tauri v2 前端构建、npm 及 claude-hud 所需运行时".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "OpenJS.NodeJS.LTS".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "node".into(),
@@ -333,15 +406,65 @@ impl ConfigService {
                 is_selected: true,
             },
             SoftwareItemConfig {
-                id: "gh".into(),
-                name: "GitHub CLI (gh)".into(),
-                category: "开发工具".into(),
-                description: "GitHub 官方命令行工具（PR / Issue / Release / Actions / 仓库管理）".into(),
+                id: "rustup".into(),
+                name: "Rustup (Rust 工具链)".into(),
+                group: SoftwareGroup::Dev,
+                category: "Tauri v2 开发".into(),
+                description: "Rust 官方工具链管理器（含 rustc / cargo），Tauri v2 后端编译必备".into(),
                 source: SoftwareInstallSource::Winget,
-                winget_id: "GitHub.cli".into(),
+                winget_id: "Rustlang.Rustup".into(),
+                winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
-                detect_command: "gh".into(),
+                detect_command: "rustc".into(),
+                is_core_dependency: false,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
+            SoftwareItemConfig {
+                id: "msvc-buildtools".into(),
+                name: "VS 2022 C++ Build Tools (MSVC)".into(),
+                group: SoftwareGroup::Dev,
+                category: "Tauri v2 开发".into(),
+                description: "自动附加 C++ 桌面开发工作负载 (VCTools + Windows SDK)，Rust/Tauri 链接器必备".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "Microsoft.VisualStudio.2022.BuildTools".into(),
+                winget_override_args: "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended".into(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "vswhere-vc".into(),
+                is_core_dependency: false,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
+            SoftwareItemConfig {
+                id: "webview2".into(),
+                name: "Microsoft Edge WebView2 Runtime".into(),
+                group: SoftwareGroup::Dev,
+                category: "Tauri v2 运行时".into(),
+                description: "Tauri v2 窗口渲染运行时（Win11 默认内置，Win10 缺失时一键补齐）".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "Microsoft.EdgeWebView2Runtime".into(),
+                winget_override_args: String::new(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "webview2-reg".into(),
+                is_core_dependency: false,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
+            SoftwareItemConfig {
+                id: "dotnet10".into(),
+                name: ".NET 10 SDK".into(),
+                group: SoftwareGroup::Dev,
+                category: "开发 SDK".into(),
+                description: "Microsoft .NET 10 开发工具包（C# / WPF / 控制台项目编译与测试）".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "Microsoft.DotNet.SDK.10".into(),
+                winget_override_args: String::new(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "dotnet".into(),
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,

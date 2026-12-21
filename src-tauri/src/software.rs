@@ -9,6 +9,8 @@ use crate::pwsh_install;
 use crate::win32_native;
 use std::collections::HashMap;
 use std::path::Path;
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
+use winreg::RegKey;
 
 const WINGET_ALREADY_INSTALLED: i32 = -1978335189; // 0x8A15002B
 const WINGET_NO_UPGRADE_AVAILABLE: i32 = -1978335212; // 0x8A150014
@@ -89,11 +91,46 @@ pub async fn detect_one(item: &SoftwareItemConfig, log: &LogService) -> Software
     }
 
     if !item.detect_command.trim().is_empty() {
-        if let Some(exe) = find_executable(&item.detect_command) {
+        let cmd = item.detect_command.trim();
+        if cmd.eq_ignore_ascii_case("vswhere-vc") {
+            if let Some(ver) = detect_msvc_build_tools().await {
+                return SoftwareStatusResult {
+                    id: item.id.clone(),
+                    status: InstallStatus::Installed,
+                    installed_version: ver.clone(),
+                    status_message: format!("已安装 (MSVC {ver})"),
+                };
+            }
+            return SoftwareStatusResult {
+                id: item.id.clone(),
+                status: InstallStatus::NotInstalled,
+                installed_version: "-".to_string(),
+                status_message: "未安装 C++ VCTools".to_string(),
+            };
+        }
+
+        if cmd.eq_ignore_ascii_case("webview2-reg") {
+            if let Some(ver) = detect_webview2_version() {
+                return SoftwareStatusResult {
+                    id: item.id.clone(),
+                    status: InstallStatus::Installed,
+                    installed_version: ver.clone(),
+                    status_message: format!("已安装 ({ver})"),
+                };
+            }
+            return SoftwareStatusResult {
+                id: item.id.clone(),
+                status: InstallStatus::NotInstalled,
+                installed_version: "-".to_string(),
+                status_message: "未安装".to_string(),
+            };
+        }
+
+        if let Some(exe) = find_executable(cmd) {
             let fname = Path::new(&exe)
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
-                .unwrap_or_else(|| item.detect_command.clone());
+                .unwrap_or_else(|| cmd.to_string());
             return SoftwareStatusResult {
                 id: item.id.clone(),
                 status: InstallStatus::Installed,
@@ -201,7 +238,8 @@ async fn install_via_winget(
     };
 
     let extra_env = build_proxy_env(network_cfg);
-    let base_args: Vec<&str> = vec![
+    let override_args = cfg.winget_override_args.trim();
+    let mut base_args: Vec<&str> = vec![
         "install",
         "--id",
         id,
@@ -210,9 +248,14 @@ async fn install_via_winget(
         "winget",
         "--accept-source-agreements",
         "--accept-package-agreements",
-        "--silent",
         "--disable-interactivity",
     ];
+    if override_args.is_empty() {
+        base_args.push("--silent");
+    } else {
+        base_args.push("--override");
+        base_args.push(override_args);
+    }
 
     let mut args_with_proxy = base_args.clone();
     let trimmed_proxy = network_cfg.proxy_url.trim();
@@ -355,4 +398,71 @@ async fn install_via_custom_url(
     } else {
         (false, format!("安装程序返回错误码 {exit_code}"))
     }
+}
+
+async fn detect_msvc_build_tools() -> Option<String> {
+    let pf86 =
+        std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
+    let vswhere = Path::new(&pf86)
+        .join("Microsoft Visual Studio")
+        .join("Installer")
+        .join("vswhere.exe");
+    if !vswhere.is_file() {
+        return None;
+    }
+
+    let vswhere_str = vswhere.to_string_lossy().to_string();
+    let res = run_process(
+        &vswhere_str,
+        &[
+            "-latest",
+            "-products",
+            "*",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-property",
+            "installationVersion",
+        ],
+        None,
+        None,
+        None,
+    )
+    .await
+    .ok()?;
+
+    if !res.success() {
+        return None;
+    }
+
+    res.stdout
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|s| s.to_string())
+}
+
+fn detect_webview2_version() -> Option<String> {
+    const KEY_WOW64: &str =
+        r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    const KEY_USER: &str =
+        r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+
+    let roots = [
+        (RegKey::predef(HKEY_LOCAL_MACHINE), KEY_WOW64),
+        (RegKey::predef(HKEY_LOCAL_MACHINE), KEY_USER),
+        (RegKey::predef(HKEY_CURRENT_USER), KEY_USER),
+    ];
+
+    for (root, subkey) in roots {
+        if let Ok(key) = root.open_subkey_with_flags(subkey, KEY_READ) {
+            if let Ok(pv) = key.get_value::<String, _>("pv") {
+                let trimmed = pv.trim();
+                if !trimmed.is_empty() && trimmed != "0.0.0.0" {
+                    return Some(trimmed.to_string());
+                }
+            }
+        }
+    }
+
+    None
 }

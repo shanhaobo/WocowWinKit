@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,6 +158,19 @@ impl Default for SoftwareInstallSource {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SoftwareGroup {
+    General,
+    Dev,
+}
+
+impl Default for SoftwareGroup {
+    fn default() -> Self {
+        Self::General
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SoftwareItemConfig {
@@ -165,6 +178,8 @@ pub struct SoftwareItemConfig {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub group: SoftwareGroup,
     #[serde(default = "default_category")]
     pub category: String,
     #[serde(default)]
@@ -173,6 +188,8 @@ pub struct SoftwareItemConfig {
     pub source: SoftwareInstallSource,
     #[serde(default)]
     pub winget_id: String,
+    #[serde(default)]
+    pub winget_override_args: String,
     #[serde(default)]
     pub custom_download_url: String,
     #[serde(default = "default_silent_args")]

@@ -6,6 +6,7 @@ import {
   FolderKanban,
   Package,
   Code2,
+  Bot,
   Terminal,
   Wrench,
   Loader2,
@@ -20,6 +21,7 @@ import {
   type EnvironmentHealthReport,
   type KnownFolderStatusItem,
   type LogEntry,
+  type SoftwareGroup,
   type SoftwareItemConfig,
   type SoftwareStatusResult,
   type TerminalStepUiItem,
@@ -31,7 +33,7 @@ import { AiCliPage } from "./pages/AiCliPage";
 import { TerminalPage } from "./pages/TerminalPage";
 import { SettingsLogsPage } from "./pages/SettingsLogsPage";
 
-type PageKey = "overview" | "folders" | "software" | "aicli" | "terminal" | "settings";
+type PageKey = "overview" | "folders" | "general" | "dev" | "aicli" | "terminal" | "settings";
 
 export default function App() {
   const [activePage, setActivePage] = useState<PageKey>("overview");
@@ -236,13 +238,14 @@ export default function App() {
     });
   };
 
-  const handleDetectSoftware = async () => {
+  const handleDetectSoftwareGroup = async (group: SoftwareGroup) => {
     if (!config) return;
-    setStatusBarText("正在检测软件安装状态...");
-    const list = await api.detectAllSoftware(config.softwareCatalog);
-    setSwStatuses(Object.fromEntries(list.map((s) => [s.id, s])));
+    const groupItems = config.softwareCatalog.filter((s) => (s.group ?? "general") === group);
+    setStatusBarText(`正在检测${group === "dev" ? "开发" : "通用"}软件安装状态...`);
+    const list = await api.detectAllSoftware(groupItems);
+    setSwStatuses((prev) => ({ ...prev, ...Object.fromEntries(list.map((s) => [s.id, s])) }));
     const okCount = list.filter((s) => s.status === "installed").length;
-    setStatusBarText(`软件检测完成：${okCount}/${list.length} 已就绪`);
+    setStatusBarText(`${group === "dev" ? "开发" : "通用"}软件检测完成：${okCount}/${list.length} 已就绪`);
   };
 
   const handleInstallSingleSoftware = async (item: SoftwareItemConfig) => {
@@ -266,10 +269,12 @@ export default function App() {
     });
   };
 
-  const handleInstallSelectedSoftware = async () => {
+  const handleInstallSelectedSoftwareGroup = async (group: SoftwareGroup) => {
     if (!config) return;
-    const selected = config.softwareCatalog.filter((s) => s.isSelected);
-    await runExclusive("正在安装已勾选软件...", async () => {
+    const selected = config.softwareCatalog.filter(
+      (s) => (s.group ?? "general") === group && s.isSelected,
+    );
+    await runExclusive(`正在安装已勾选的${group === "dev" ? "开发" : "通用"}软件...`, async () => {
       let ok = 0;
       let fail = 0;
       for (const item of selected) {
@@ -288,7 +293,7 @@ export default function App() {
         else fail++;
       }
       setHealth(await api.runHealthCheck(config));
-      setStatusBarText(`软件安装完成：成功 ${ok}，失败 ${fail}`);
+      setStatusBarText(`${group === "dev" ? "开发" : "通用"}软件安装完成：成功 ${ok}，失败 ${fail}`);
     });
   };
 
@@ -446,8 +451,9 @@ export default function App() {
   const navItems: { key: PageKey; label: string; icon: typeof Home }[] = [
     { key: "overview", label: "概览与一键执行", icon: Home },
     { key: "folders", label: "用户目录重定向", icon: FolderKanban },
-    { key: "software", label: "软件清单管理", icon: Package },
-    { key: "aicli", label: "AI 编程 CLI", icon: Code2 },
+    { key: "general", label: "通用软件", icon: Package },
+    { key: "dev", label: "开发软件", icon: Code2 },
+    { key: "aicli", label: "AI 软件", icon: Bot },
     { key: "terminal", label: "终端美化方案", icon: Terminal },
   ];
 
@@ -468,7 +474,7 @@ export default function App() {
                 WocowWinDev
               </div>
               <div className="text-[11px] font-medium text-[#89b4fa]">
-                {paths?.appVersion ?? "v2.0.1"} · Tauri
+                {paths?.appVersion ?? "v2.1.1"} · Tauri
               </div>
             </div>
           </div>
@@ -546,9 +552,13 @@ export default function App() {
                 />
               )}
 
-              {activePage === "software" && (
+              {(activePage === "general" || activePage === "dev") && (
                 <SoftwarePage
-                  items={config.softwareCatalog}
+                  key={activePage}
+                  group={activePage}
+                  items={config.softwareCatalog.filter(
+                    (s) => (s.group ?? "general") === activePage,
+                  )}
                   statuses={swStatuses}
                   isBusy={isBusy}
                   onToggleSelect={(id, isSelected) =>
@@ -559,30 +569,39 @@ export default function App() {
                       ),
                     })
                   }
-                  onSelectAll={() => {
+                  onSelectAllInGroup={() => {
                     const next = {
                       ...config,
-                      softwareCatalog: config.softwareCatalog.map((s) => ({
-                        ...s,
-                        isSelected: true,
-                      })),
+                      softwareCatalog: config.softwareCatalog.map((s) =>
+                        (s.group ?? "general") === activePage
+                          ? { ...s, isSelected: true }
+                          : s,
+                      ),
                     };
                     setConfig(next);
                     handleSaveConfig(next);
                   }}
-                  onSelectCoreOnly={() => {
+                  onSelectPresetInGroup={() => {
+                    const tauriIds = new Set([
+                      "nodejs",
+                      "rustup",
+                      "msvc-buildtools",
+                      "webview2",
+                    ]);
                     const next = {
                       ...config,
-                      softwareCatalog: config.softwareCatalog.map((s) => ({
-                        ...s,
-                        isSelected: s.isCoreDependency,
-                      })),
+                      softwareCatalog: config.softwareCatalog.map((s) => {
+                        if ((s.group ?? "general") !== activePage) return s;
+                        return activePage === "dev"
+                          ? { ...s, isSelected: tauriIds.has(s.id) }
+                          : { ...s, isSelected: s.isCoreDependency };
+                      }),
                     };
                     setConfig(next);
                     handleSaveConfig(next);
                   }}
-                  onDetectAll={handleDetectSoftware}
-                  onInstallSelected={handleInstallSelectedSoftware}
+                  onDetectGroup={() => handleDetectSoftwareGroup(activePage)}
+                  onInstallSelectedInGroup={() => handleInstallSelectedSoftwareGroup(activePage)}
                   onInstallSingle={handleInstallSingleSoftware}
                   onAddItem={(item) => {
                     const next = {

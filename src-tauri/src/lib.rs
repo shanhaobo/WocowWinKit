@@ -453,12 +453,17 @@ mod tests {
         let raw = fs::read(svc.config_file_path()).unwrap();
         assert!(!(raw.len() >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF));
 
-        // Migrate legacy v1 config
+        // Migrate legacy v1 config -> v3 (adds gh + Tauri v2 dev tools + reassigns dev group)
         let legacy = r#"{ "schemaVersion": 1, "softwareCatalog": [ { "id": "git", "name": "Git", "wingetId": "Git.Git" } ] }"#;
         fs::write(svc.config_file_path(), legacy).unwrap();
         let migrated = svc.load();
-        assert_eq!(migrated.schema_version, 2);
-        assert!(migrated.software_catalog.iter().any(|s| s.id == "gh"));
+        assert_eq!(migrated.schema_version, 3);
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "git" && s.group == models::SoftwareGroup::Dev));
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "gh" && s.group == models::SoftwareGroup::Dev));
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "rustup" && s.winget_id == "Rustlang.Rustup" && s.group == models::SoftwareGroup::Dev));
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "msvc-buildtools" && !s.winget_override_args.is_empty() && s.group == models::SoftwareGroup::Dev));
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "webview2" && s.winget_id == "Microsoft.EdgeWebView2Runtime"));
+        assert!(migrated.software_catalog.iter().any(|s| s.id == "dotnet10" && s.winget_id == "Microsoft.DotNet.SDK.10"));
         assert_eq!(migrated.ai_cli_tools.len(), 3);
 
         let _ = fs::remove_dir_all(&dir);

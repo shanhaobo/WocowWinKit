@@ -129,6 +129,23 @@ pub fn find_executable(command_name: &str) -> Option<String> {
             Path::new(&pf).join("GitHub CLI").join("gh.exe"),
             Path::new(&pf86).join("GitHub CLI").join("gh.exe"),
         ],
+        "rustc" => vec![Path::new(&user_profile)
+            .join(".cargo")
+            .join("bin")
+            .join("rustc.exe")],
+        "rustup" => vec![Path::new(&user_profile)
+            .join(".cargo")
+            .join("bin")
+            .join("rustup.exe")],
+        "cargo" => vec![Path::new(&user_profile)
+            .join(".cargo")
+            .join("bin")
+            .join("cargo.exe")],
+        "dotnet" => vec![
+            PathBuf::from(r"C:\Program Files\dotnet\dotnet.exe"),
+            Path::new(&pf).join("dotnet").join("dotnet.exe"),
+            Path::new(&user_profile).join(".dotnet").join("dotnet.exe"),
+        ],
         "agy" => vec![
             Path::new(&local_app).join("agy").join("bin").join("agy.exe"),
             Path::new(&user_profile)

@@ -1,6 +1,6 @@
 [package]
 name = "wocow-win-dev-settings"
-version = "2.0.1"
+version = "2.1.1"
 description = "Windows 个人习惯与开发环境一键配置工具"
 authors = ["shanhaobo"]
 edition = "2021"

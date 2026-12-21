@@ -1,5 +1,7 @@
 export type SoftwareInstallSource = "PowerShell7Msi" | "Winget" | "CustomUrl";
 
+export type SoftwareGroup = "general" | "dev";
+
 export type InstallStatus =
   | "unknown"
   | "installed"
@@ -48,10 +50,12 @@ export interface NetworkSettingsConfig {
 export interface SoftwareItemConfig {
   id: string;
   name: string;
+  group: SoftwareGroup;
   category: string;
   description: string;
   source: SoftwareInstallSource;
   wingetId: string;
+  wingetOverrideArgs: string;
   customDownloadUrl: string;
   silentArgs: string;
   detectCommand: string;
