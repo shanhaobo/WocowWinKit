@@ -1,6 +1,6 @@
 [package]
 name = "wocow-win-kit"
-version = "2.3.1"
+version = "2.6.1"
 description = "Windows 个人习惯与开发环境一键配置工具"
 authors = ["shanhaobo"]
 edition = "2021"

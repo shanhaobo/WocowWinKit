@@ -140,6 +140,23 @@ impl ConfigService {
             cfg.ai_cli_tools = create_default_ai_cli_tools();
         }
 
+        // Migrate legacy v6/v7 boolean language fields if present
+        if let Some(non_uni) = cfg.language.set_non_unicode_chinese.take() {
+            if !non_uni && cfg.language.target_system_locale == "zh-CN" {
+                cfg.language.target_system_locale.clear();
+            }
+        }
+        if let Some(disp_zh) = cfg.language.set_display_language_chinese.take() {
+            if disp_zh && cfg.language.target_display_language.is_empty() {
+                cfg.language.target_display_language = "zh-CN".to_string();
+            }
+        }
+        if let Some(reg_zh) = cfg.language.set_china_region_and_timezone.take() {
+            if reg_zh && cfg.language.target_region_preset.is_empty() {
+                cfg.language.target_region_preset = "zh-CN".to_string();
+            }
+        }
+
         if cfg.schema_version < CURRENT_SCHEMA_VERSION {
             cfg.schema_version = CURRENT_SCHEMA_VERSION;
         }

@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const CURRENT_SCHEMA_VERSION: u32 = 5;
+pub const CURRENT_SCHEMA_VERSION: u32 = 8;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -11,7 +11,13 @@ pub struct AppConfig {
     #[serde(default = "default_schema_version")]
     pub schema_version: u32,
     #[serde(default)]
+    pub ui_language: String,
+    #[serde(default)]
+    pub pipeline: PipelineSettingsConfig,
+    #[serde(default)]
     pub folders: FolderSettingsConfig,
+    #[serde(default)]
+    pub language: LanguageSettingsConfig,
     #[serde(default)]
     pub terminal: TerminalSettingsConfig,
     #[serde(default)]
@@ -30,13 +36,56 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
+            ui_language: String::new(),
+            pipeline: PipelineSettingsConfig::default(),
             folders: FolderSettingsConfig::default(),
+            language: LanguageSettingsConfig::default(),
             terminal: TerminalSettingsConfig::default(),
             network: NetworkSettingsConfig::default(),
             software_catalog: Vec::new(),
             ai_cli_tools: Vec::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineSettingsConfig {
+    #[serde(default = "default_true")]
+    pub include_folders: bool,
+    #[serde(default = "default_true")]
+    pub include_language: bool,
+    #[serde(default = "default_true")]
+    pub include_general_software: bool,
+    #[serde(default = "default_true")]
+    pub include_terminal_beautify: bool,
+    #[serde(default = "default_true")]
+    pub include_dev_software: bool,
+    #[serde(default = "default_true")]
+    pub include_ai_cli: bool,
+}
+
+impl Default for PipelineSettingsConfig {
+    fn default() -> Self {
+        Self {
+            include_folders: true,
+            include_language: true,
+            include_general_software: true,
+            include_terminal_beautify: true,
+            include_dev_software: true,
+            include_ai_cli: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FullPipelineResult {
+    pub summary: String,
+    pub requires_reboot: bool,
+    pub requires_signout: bool,
+    pub reboot_reasons: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +115,97 @@ impl Default for FolderSettingsConfig {
             skip_one_drive_managed: true,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageSettingsConfig {
+    #[serde(default = "default_true", alias = "installLanguagePack")]
+    pub install_zh_cn_pack: bool,
+    #[serde(default)]
+    pub install_en_us_pack: bool,
+    #[serde(default)]
+    pub install_ja_jp_pack: bool,
+    #[serde(default = "default_true", alias = "addChineseImeEnglishFirst")]
+    pub add_zh_cn_ime: bool,
+    #[serde(default = "default_true")]
+    pub add_en_us_keyboard: bool,
+    #[serde(default)]
+    pub add_ja_jp_ime: bool,
+    #[serde(default = "default_true")]
+    pub keep_english_input_first: bool,
+    #[serde(default = "default_zh_cn")]
+    pub target_system_locale: String,
+    #[serde(default)]
+    pub target_display_language: String,
+    #[serde(default)]
+    pub target_region_preset: String,
+    // Legacy v6/v7 fields for seamless config migration
+    #[serde(default, skip_serializing)]
+    pub set_non_unicode_chinese: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub set_display_language_chinese: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub set_china_region_and_timezone: Option<bool>,
+}
+
+fn default_zh_cn() -> String {
+    "zh-CN".to_string()
+}
+
+impl Default for LanguageSettingsConfig {
+    fn default() -> Self {
+        Self {
+            install_zh_cn_pack: true,
+            install_en_us_pack: false,
+            install_ja_jp_pack: false,
+            add_zh_cn_ime: true,
+            add_en_us_keyboard: true,
+            add_ja_jp_ime: false,
+            keep_english_input_first: true,
+            target_system_locale: default_zh_cn(),
+            target_display_language: String::new(),
+            target_region_preset: String::new(),
+            set_non_unicode_chinese: None,
+            set_display_language_chinese: None,
+            set_china_region_and_timezone: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageEnvironmentStatus {
+    pub edition_id: String,
+    pub is_single_language_edition: bool,
+    pub installed_language_packs: Vec<String>,
+    pub zh_cn_pack_installed: bool,
+    pub en_us_pack_installed: bool,
+    pub ja_jp_pack_installed: bool,
+    pub current_display_language: String,
+    pub display_language_is_chinese: bool,
+    pub user_languages: Vec<String>,
+    pub chinese_ime_installed: bool,
+    pub english_keyboard_installed: bool,
+    pub japanese_ime_installed: bool,
+    pub english_input_first: bool,
+    pub system_locale_lcid_hex: String,
+    pub system_locale_name: String,
+    pub non_unicode_is_chinese: bool,
+    pub culture_name: String,
+    pub time_zone_id: String,
+    pub region_and_timezone_is_china: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageApplySummary {
+    pub applied_immediately: Vec<String>,
+    pub pending_signout_or_reboot: Vec<String>,
+    pub requires_reboot: bool,
+    pub requires_signout: bool,
+    pub warnings: Vec<String>,
+    pub status: LanguageEnvironmentStatus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -350,6 +490,10 @@ pub struct EnvironmentHealthReport {
     pub nerd_font_installed_hklm: bool,
     pub terminal_configs_deployed: bool,
     pub current_prompt_preset: String,
+    pub zh_cn_pack_installed: bool,
+    pub chinese_ime_ready: bool,
+    pub non_unicode_zh_cn: bool,
+    pub current_display_language: String,
     pub git_hub_dns_hijacked: bool,
     pub git_hub_dns_detail: String,
 }

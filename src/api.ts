@@ -8,7 +8,11 @@ import type {
   FolderMigrateSummary,
   FolderRestoreSummary,
   FolderSettingsConfig,
+  FullPipelineResult,
   KnownFolderStatusItem,
+  LanguageApplySummary,
+  LanguageEnvironmentStatus,
+  LanguageSettingsConfig,
   LogEntry,
   NetworkSettingsConfig,
   SoftwareItemConfig,
@@ -34,6 +38,13 @@ export const api = {
 
   inspectFolders: (targetParentDirectory: string) =>
     invoke<KnownFolderStatusItem[]>("inspect_folders", { targetParentDirectory }),
+  inspectLanguageStatus: () =>
+    invoke<LanguageEnvironmentStatus>("inspect_language_status"),
+  applyLanguageSettings: (
+    settings: LanguageSettingsConfig,
+    network: NetworkSettingsConfig,
+  ) => invoke<LanguageApplySummary>("apply_language_settings", { settings, network }),
+  restartComputer: () => invoke<void>("restart_computer"),
   migrateFolders: (settings: FolderSettingsConfig) =>
     invoke<FolderMigrateSummary>("migrate_folders", { settings }),
   restoreFoldersSnapshot: (targetParentDirectory: string) =>
@@ -63,7 +74,7 @@ export const api = {
   ) => invoke<TerminalStepResult>("run_terminal_step", { stepId, terminal, network }),
 
   runFullPipeline: (config: AppConfig, terminalStepIds: TerminalStepId[]) =>
-    invoke<string>("run_full_pipeline", { config, terminalStepIds }),
+    invoke<FullPipelineResult>("run_full_pipeline", { config, terminalStepIds }),
 
   getLogs: () => invoke<LogEntry[]>("get_logs"),
   clearLogs: () => invoke<void>("clear_logs"),

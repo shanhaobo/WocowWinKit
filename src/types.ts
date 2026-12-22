@@ -1,3 +1,5 @@
+export type UiLang = "zh-CN" | "en" | "ja";
+
 export type SoftwareInstallSource = "PowerShell7Msi" | "Winget" | "CustomUrl";
 
 export type SoftwareGroup = "general" | "dev";
@@ -24,10 +26,71 @@ export type TerminalStepId =
   | "configureGitDelta"
   | "configureWindowsTerminal";
 
+export interface PipelineSettingsConfig {
+  includeFolders: boolean;
+  includeLanguage: boolean;
+  includeGeneralSoftware: boolean;
+  includeTerminalBeautify: boolean;
+  includeDevSoftware: boolean;
+  includeAiCli: boolean;
+}
+
+export interface FullPipelineResult {
+  summary: string;
+  requiresReboot: boolean;
+  requiresSignout: boolean;
+  rebootReasons: string[];
+  warnings: string[];
+}
+
 export interface FolderSettingsConfig {
   targetParentDirectory: string;
   cleanupOldFilesAfterMigration: boolean;
   skipOneDriveManaged: boolean;
+}
+
+export interface LanguageSettingsConfig {
+  installZhCnPack: boolean;
+  installEnUsPack: boolean;
+  installJaJpPack: boolean;
+  addZhCnIme: boolean;
+  addEnUsKeyboard: boolean;
+  addJaJpIme: boolean;
+  keepEnglishInputFirst: boolean;
+  targetSystemLocale: string;
+  targetDisplayLanguage: string;
+  targetRegionPreset: string;
+}
+
+export interface LanguageEnvironmentStatus {
+  editionId: string;
+  isSingleLanguageEdition: boolean;
+  installedLanguagePacks: string[];
+  zhCnPackInstalled: boolean;
+  enUsPackInstalled: boolean;
+  jaJpPackInstalled: boolean;
+  currentDisplayLanguage: string;
+  displayLanguageIsChinese: boolean;
+  userLanguages: string[];
+  chineseImeInstalled: boolean;
+  englishKeyboardInstalled: boolean;
+  japaneseImeInstalled: boolean;
+  englishInputFirst: boolean;
+  systemLocaleLcidHex: string;
+  systemLocaleName: string;
+  nonUnicodeIsChinese: boolean;
+  cultureName: string;
+  timeZoneId: string;
+  regionAndTimezoneIsChina: boolean;
+}
+
+export interface LanguageApplySummary {
+  appliedImmediately: string[];
+  pendingSignoutOrReboot: string[];
+  requiresReboot: boolean;
+  requiresSignout: boolean;
+  warnings: string[];
+  status: LanguageEnvironmentStatus;
 }
 
 export interface TerminalSettingsConfig {
@@ -78,7 +141,10 @@ export interface AiCliItemConfig {
 
 export interface AppConfig {
   schemaVersion: number;
+  uiLanguage: string;
+  pipeline: PipelineSettingsConfig;
   folders: FolderSettingsConfig;
+  language: LanguageSettingsConfig;
   terminal: TerminalSettingsConfig;
   network: NetworkSettingsConfig;
   softwareCatalog: SoftwareItemConfig[];
@@ -156,6 +222,10 @@ export interface EnvironmentHealthReport {
   nerdFontInstalledHklm: boolean;
   terminalConfigsDeployed: boolean;
   currentPromptPreset: string;
+  zhCnPackInstalled: boolean;
+  chineseImeReady: boolean;
+  nonUnicodeZhCn: boolean;
+  currentDisplayLanguage: string;
   gitHubDnsHijacked: boolean;
   gitHubDnsDetail: string;
 }

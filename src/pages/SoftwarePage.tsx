@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Layers,
 } from "lucide-react";
+import { localizeInstallStatus, localizeSoftwareItem, useI18n } from "../i18n";
 import type {
   InstallStatus,
   SoftwareGroup,
@@ -31,33 +32,6 @@ interface Props {
   onAddItem: (item: SoftwareItemConfig) => void;
   onRemoveItem: (id: string) => void;
   onSaveConfig: () => void;
-}
-
-function sourceDisplay(item: SoftwareItemConfig) {
-  const pipCount = item.pipPackages?.filter((p) => p.trim().length > 0).length ?? 0;
-  const pipSuffix = pipCount > 0 ? ` + pip (${pipCount} 库)` : "";
-  if (item.source === "PowerShell7Msi") return `GitHub 最新稳定版 MSI / Winget${pipSuffix}`;
-  if (item.source === "Winget") {
-    if (pipCount > 0) {
-      return `winget: ${item.wingetId}${pipSuffix}`;
-    }
-    return item.wingetOverrideArgs?.trim()
-      ? `winget: ${item.wingetId} (含工作负载参数)`
-      : `winget: ${item.wingetId}`;
-  }
-  return `URL: ${item.customDownloadUrl}${pipSuffix}`;
-}
-
-function sourceTooltip(item: SoftwareItemConfig) {
-  const parts = [sourceDisplay(item)];
-  if (item.wingetOverrideArgs?.trim()) {
-    parts.push(`--override "${item.wingetOverrideArgs.trim()}"`);
-  }
-  const pkgs = item.pipPackages?.map((p) => p.trim()).filter(Boolean) ?? [];
-  if (pkgs.length > 0) {
-    parts.push(`pip 预装库: ${pkgs.join(", ")}`);
-  }
-  return parts.join("\n");
 }
 
 function statusClass(status?: InstallStatus) {
@@ -92,6 +66,7 @@ export function SoftwarePage({
   onRemoveItem,
   onSaveConfig,
 }: Props) {
+  const { lang, t } = useI18n();
   const isDev = group === "dev";
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState("");
@@ -104,6 +79,37 @@ export function SoftwarePage({
   const [silentArgs, setSilentArgs] = useState("/S");
   const [pipPackagesText, setPipPackagesText] = useState("");
   const [description, setDescription] = useState("");
+
+  function sourceDisplay(item: SoftwareItemConfig) {
+    const pipCount = item.pipPackages?.filter((p) => p.trim().length > 0).length ?? 0;
+    const pipSuffix =
+      pipCount > 0
+        ? t(` + pip (${pipCount} 库)`, ` + pip (${pipCount} pkgs)`, ` + pip (${pipCount} 個)`)
+        : "";
+    if (item.source === "PowerShell7Msi")
+      return `${t("GitHub 最新稳定版 MSI / Winget", "GitHub Latest MSI / Winget", "GitHub 最新 MSI / Winget")}${pipSuffix}`;
+    if (item.source === "Winget") {
+      if (pipCount > 0) {
+        return `winget: ${item.wingetId}${pipSuffix}`;
+      }
+      return item.wingetOverrideArgs?.trim()
+        ? `winget: ${item.wingetId} ${t("(含工作负载参数)", "(with workload args)", "(ワークロード引数付)")}`
+        : `winget: ${item.wingetId}`;
+    }
+    return `URL: ${item.customDownloadUrl}${pipSuffix}`;
+  }
+
+  function sourceTooltip(item: SoftwareItemConfig) {
+    const parts = [sourceDisplay(item)];
+    if (item.wingetOverrideArgs?.trim()) {
+      parts.push(`--override "${item.wingetOverrideArgs.trim()}"`);
+    }
+    const pkgs = item.pipPackages?.map((p) => p.trim()).filter(Boolean) ?? [];
+    if (pkgs.length > 0) {
+      parts.push(`pip: ${pkgs.join(", ")}`);
+    }
+    return parts.join("\n");
+  }
 
   const handleAdd = () => {
     if (!name.trim()) return;
@@ -146,12 +152,30 @@ export function SoftwarePage({
     <div className="flex h-full flex-col gap-3.5 overflow-hidden">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#cdd6f4]">
-          {isDev ? "开发软件（Tauri v2 / Git / Python / SDK）" : "通用软件（终端与日常 CLI）"}
+          {isDev
+            ? t(
+                "开发软件（Tauri v2 / Git / Python / SDK）",
+                "Developer Software (Tauri v2 / Git / Python / SDKs)",
+                "開発ソフトウェア (Tauri v2 / Git / Python / SDK)",
+              )
+            : t(
+                "通用软件（终端与日常 CLI）",
+                "General Software (Terminal & Daily CLI)",
+                "一般ソフトウェア (ターミナル・日常 CLI)",
+              )}
         </h1>
         <p className="mt-1 text-sm text-[#a6adc8]">
           {isDev
-            ? "集中管理 Git、GitHub CLI (gh)、Node.js LTS、Rustup、VS 2022 C++ Build Tools (MSVC)、WebView2、.NET 10 SDK 与 Python 3.13（自动预装 numpy / pillow / pandas / scipy / matplotlib / requests / tqdm / pyyaml / openpyxl）。"
-            : "预置 PowerShell 7 最新稳定版、Windows Terminal 及现代终端效率 CLI 工具；支持按需自由增删并持久化到 wocow-config.json。"}
+            ? t(
+                "集中管理 Git、GitHub CLI (gh)、Node.js LTS、Rustup、VS 2022 C++ Build Tools (MSVC)、WebView2、.NET 10 SDK 与 Python 3.13（自动预装常用科学计算与图像库）。",
+                "Manage Git, GitHub CLI, Node.js LTS, Rustup, VS 2022 C++ Build Tools (MSVC), WebView2, .NET 10 SDK, and Python 3.13 with scientific/imaging pip packages.",
+                "Git、GitHub CLI、Node.js LTS、Rustup、VS 2022 C++ Build Tools、WebView2、.NET 10 SDK、Python 3.13（科学計算・画像ライブラリ付）を一括管理します。",
+              )
+            : t(
+                "预置 PowerShell 7 最新稳定版、Windows Terminal 及现代终端效率 CLI 工具；支持按需自由增删并持久化到 wocow-config.json。",
+                "Preconfigured with PowerShell 7 latest MSI, Windows Terminal, and modern CLI utilities; freely add or remove items saved in wocow-config.json.",
+                "PowerShell 7 最新版、Windows Terminal、モダン CLI ツールを収録。自由に追加・削除でき wocow-config.json に保存されます。",
+              )}
         </p>
       </div>
 
@@ -163,7 +187,7 @@ export function SoftwarePage({
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#89b4fa] px-4 py-2 text-sm font-semibold text-[#11111b] transition hover:brightness-110 disabled:opacity-50"
         >
           <Download className="h-4 w-4" />
-          安装本页已勾选
+          {t("安装本页已勾选", "Install Selected", "選択項目をインストール")}
         </button>
         <button
           disabled={isBusy}
@@ -171,27 +195,29 @@ export function SoftwarePage({
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#45475a] bg-[#313244]/70 px-3.5 py-2 text-sm text-[#cdd6f4] hover:bg-[#45475a] disabled:opacity-50"
         >
           <RefreshCw className="h-4 w-4" />
-          刷新检测
+          {t("刷新检测", "Detect Status", "状態を再検出")}
         </button>
         <button
           onClick={onSelectAllInGroup}
           className="rounded-xl border border-[#45475a] bg-[#313244]/50 px-3 py-2 text-xs text-[#cdd6f4] hover:bg-[#45475a]"
         >
-          全选本页
+          {t("全选本页", "Select All", "すべて選択")}
         </button>
         <button
           onClick={onSelectPresetInGroup}
           className="inline-flex items-center gap-1 rounded-xl border border-[#cba6f7]/35 bg-[#cba6f7]/10 px-3 py-2 text-xs font-medium text-[#cba6f7] hover:bg-[#cba6f7]/20"
         >
           <Layers className="h-3.5 w-3.5" />
-          {isDev ? "仅选 Tauri v2 套件" : "仅选核心基础"}
+          {isDev
+            ? t("仅选 Tauri v2 套件", "Tauri v2 Suite Only", "Tauri v2 セットのみ選択")
+            : t("仅选核心基础", "Core Base Only", "コア基盤のみ選択")}
         </button>
         <button
           onClick={onSaveConfig}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[#45475a] bg-[#313244]/70 px-3.5 py-2 text-sm text-[#cdd6f4] hover:bg-[#45475a]"
         >
           <Save className="h-4 w-4" />
-          保存配置
+          {t("保存配置", "Save", "保存")}
         </button>
       </div>
 
@@ -203,9 +229,13 @@ export function SoftwarePage({
         >
           <span className="inline-flex items-center gap-2">
             {showAdd ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            {isDev ? "添加自定义开发软件到本页" : "添加自定义通用软件到本页"}
+            {isDev
+              ? t("添加自定义开发软件到本页", "Add Custom Developer Software", "カスタム開発ソフトを追加")
+              : t("添加自定义通用软件到本页", "Add Custom General Software", "カスタム一般ソフトを追加")}
           </span>
-          <span className="text-xs text-[#9399b2]">本页共 {items.length} 项</span>
+          <span className="text-xs text-[#9399b2]">
+            {t(`本页共 ${items.length} 项`, `${items.length} items`, `全 ${items.length} 件`)}
+          </span>
         </button>
 
         {showAdd && (
@@ -213,13 +243,13 @@ export function SoftwarePage({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={isDev ? "软件名称 *（如 VS Code）" : "软件名称 *（如 7-Zip）"}
+              placeholder={t("软件名称 *（如 VS Code）", "Software Name * (e.g. VS Code)", "ソフト名 *（例: VS Code）")}
               className="rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <input
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder={isDev ? "分类（IDE / Tauri v2 开发 / SDK）" : "分类（常用工具 / 系统效率）"}
+              placeholder={t("分类", "Category", "カテゴリ")}
               className="rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <select
@@ -235,19 +265,19 @@ export function SoftwarePage({
             <input
               value={wingetId}
               onChange={(e) => setWingetId(e.target.value)}
-              placeholder="Winget ID（如 Microsoft.VisualStudioCode）"
+              placeholder={t("Winget ID（如 Microsoft.VisualStudioCode）", "Winget ID (e.g. Microsoft.VisualStudioCode)", "Winget ID（例: Microsoft.VisualStudioCode）")}
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <input
               value={wingetOverrideArgs}
               onChange={(e) => setWingetOverrideArgs(e.target.value)}
-              placeholder="Winget --override 参数（可选，如工作负载参数）"
+              placeholder={t("Winget --override 参数（可选）", "Winget --override args (optional)", "Winget --override 引数（任意）")}
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
             <input
               value={customUrl}
               onChange={(e) => setCustomUrl(e.target.value)}
-              placeholder="下载直链（CustomUrl 必填）"
+              placeholder={t("下载直链（CustomUrl 必填）", "Direct Download URL (for CustomUrl)", "直接ダウンロード URL (CustomUrl 用)")}
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
 
@@ -255,7 +285,11 @@ export function SoftwarePage({
               <input
                 value={pipPackagesText}
                 onChange={(e) => setPipPackagesText(e.target.value)}
-                placeholder="pip 附加库（可选，逗号或空格分隔，如 numpy, pillow, pandas）"
+                placeholder={t(
+                  "pip 附加库（可选，逗号或空格分隔，如 numpy, pillow, pandas）",
+                  "Extra pip packages (optional, comma/space separated, e.g. numpy, pillow)",
+                  "追加 pip パッケージ（任意・カンマまたは空白区切り、例: numpy, pillow）",
+                )}
                 className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa] md:col-span-3"
               />
             )}
@@ -264,13 +298,13 @@ export function SoftwarePage({
               <input
                 value={detectCmd}
                 onChange={(e) => setDetectCmd(e.target.value)}
-                placeholder="检测命令(可选)"
+                placeholder={t("检测命令(可选)", "Detect cmd (optional)", "検出コマンド(任意)")}
                 className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-2.5 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
               />
               <input
                 value={silentArgs}
                 onChange={(e) => setSilentArgs(e.target.value)}
-                placeholder="静默参数 /S"
+                placeholder={t("静默参数 /S", "Silent args /S", "サイレント引数 /S")}
                 className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-2.5 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
               />
             </div>
@@ -279,7 +313,7 @@ export function SoftwarePage({
               <input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="简要备注说明（可选）"
+                placeholder={t("简要备注说明（可选）", "Short description (optional)", "簡単な説明（任意）")}
                 className="flex-1 rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
               />
               <button
@@ -287,7 +321,7 @@ export function SoftwarePage({
                 className="inline-flex items-center gap-1 rounded-lg bg-[#89b4fa] px-4 py-1.5 text-xs font-semibold text-[#11111b] hover:brightness-110"
               >
                 <Plus className="h-3.5 w-3.5" />
-                添加到本页
+                {t("添加到本页", "Add Item", "追加")}
               </button>
             </div>
           </div>
@@ -299,17 +333,30 @@ export function SoftwarePage({
         <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10 bg-[#1e1e2e] text-[#a6adc8]">
             <tr className="border-b border-[#313244]">
-              <th className="w-10 px-3 py-2.5 text-center font-medium">启用</th>
-              <th className="px-3 py-2.5 font-medium">软件名称</th>
-              <th className="px-3 py-2.5 font-medium">分类</th>
-              <th className="px-3 py-2.5 font-medium">安装来源</th>
-              <th className="px-3 py-2.5 font-medium">状态</th>
-              <th className="w-28 px-3 py-2.5 text-right font-medium">操作</th>
+              <th className="w-10 px-3 py-2.5 text-center font-medium">{t("启用", "On", "選択")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("软件名称", "Software", "ソフトウェア名")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("分类", "Category", "カテゴリ")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("安装来源", "Source", "インストール元")}</th>
+              <th className="px-3 py-2.5 font-medium">{t("状态", "Status", "状態")}</th>
+              <th className="w-28 px-3 py-2.5 text-right font-medium">{t("操作", "Actions", "操作")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#313244]/60">
             {items.map((item) => {
               const st = statuses[item.id];
+              const loc = localizeSoftwareItem(
+                lang,
+                item.id,
+                item.name,
+                item.category,
+                item.description,
+              );
+              const statusTxt = localizeInstallStatus(
+                lang,
+                st?.status,
+                st?.installedVersion,
+                st?.statusMessage,
+              );
               return (
                 <tr key={item.id} className="hover:bg-[#313244]/30">
                   <td className="px-3 py-2.5 text-center">
@@ -321,13 +368,13 @@ export function SoftwarePage({
                     />
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="font-medium text-[#cdd6f4]">{item.name}</div>
-                    {item.description && (
+                    <div className="font-medium text-[#cdd6f4]">{loc.name}</div>
+                    {loc.description && (
                       <div
                         className="max-w-[300px] truncate text-[11px] text-[#7f849c]"
-                        title={item.description}
+                        title={loc.description}
                       >
-                        {item.description}
+                        {loc.description}
                       </div>
                     )}
                   </td>
@@ -341,7 +388,7 @@ export function SoftwarePage({
                             : "bg-[#313244]/80 text-[#bac2de]"
                       }`}
                     >
-                      {item.category}
+                      {loc.category}
                     </span>
                   </td>
                   <td
@@ -352,9 +399,9 @@ export function SoftwarePage({
                   </td>
                   <td
                     className={`max-w-[220px] truncate px-3 py-2.5 font-medium ${statusClass(st?.status)}`}
-                    title={st?.statusMessage ?? "未检测"}
+                    title={statusTxt}
                   >
-                    {st?.statusMessage ?? "未检测"}
+                    {statusTxt}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">
                     <div className="inline-flex items-center gap-1.5">
@@ -363,13 +410,15 @@ export function SoftwarePage({
                         onClick={() => onInstallSingle(item)}
                         className="rounded-lg bg-[#313244] px-2.5 py-1 text-[11px] font-medium text-[#cdd6f4] hover:bg-[#89b4fa] hover:text-[#11111b] disabled:opacity-50"
                       >
-                        {st?.status === "upgradeNeeded" ? "补装" : "安装"}
+                        {st?.status === "upgradeNeeded"
+                          ? t("补装", "Repair", "補完")
+                          : t("安装", "Install", "導入")}
                       </button>
                       <button
                         disabled={isBusy}
                         onClick={() => onRemoveItem(item.id)}
                         className="rounded-lg bg-[#313244]/60 p-1 text-[#a6adc8] hover:bg-[#f38ba8]/20 hover:text-[#f38ba8] disabled:opacity-50"
-                        title="移除"
+                        title={t("移除", "Remove", "削除")}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

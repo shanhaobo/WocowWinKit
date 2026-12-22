@@ -1,6 +1,7 @@
 pub mod ai_cli;
 pub mod config_service;
 pub mod known_folders;
+pub mod language_service;
 pub mod log_service;
 pub mod models;
 pub mod network;
@@ -15,9 +16,10 @@ use config_service::ConfigService;
 use log_service::LogService;
 use models::{
     AiCliItemConfig, AiCliStatusResult, AppConfig, AppPathsInfo, EnvironmentHealthReport,
-    FolderMigrateSummary, FolderRestoreSummary, FolderSettingsConfig, KnownFolderStatusItem,
-    LogEntry, NetworkSettingsConfig, SoftwareItemConfig, SoftwareStatusResult,
-    TerminalSettingsConfig, TerminalStepId, TerminalStepResult, APP_VERSION,
+    FolderMigrateSummary, FolderRestoreSummary, FolderSettingsConfig, FullPipelineResult,
+    KnownFolderStatusItem, LanguageApplySummary, LanguageEnvironmentStatus,
+    LanguageSettingsConfig, LogEntry, NetworkSettingsConfig, SoftwareItemConfig,
+    SoftwareStatusResult, TerminalSettingsConfig, TerminalStepId, TerminalStepResult, APP_VERSION,
 };
 use std::path::Path;
 use tauri::State;
@@ -137,6 +139,25 @@ fn inspect_folders(target_parent_directory: String) -> Vec<KnownFolderStatusItem
 }
 
 #[tauri::command]
+fn inspect_language_status() -> LanguageEnvironmentStatus {
+    language_service::inspect_language_status()
+}
+
+#[tauri::command]
+async fn apply_language_settings(
+    state: State<'_, AppState>,
+    settings: LanguageSettingsConfig,
+    network: NetworkSettingsConfig,
+) -> Result<LanguageApplySummary, String> {
+    language_service::apply_language_settings(&settings, &network, &state.log_service).await
+}
+
+#[tauri::command]
+fn restart_computer(state: State<'_, AppState>) -> Result<(), String> {
+    language_service::initiate_system_restart(&state.log_service)
+}
+
+#[tauri::command]
 async fn migrate_folders(
     state: State<'_, AppState>,
     settings: FolderSettingsConfig,
@@ -239,7 +260,7 @@ async fn run_full_pipeline(
     state: State<'_, AppState>,
     config: AppConfig,
     terminal_step_ids: Vec<TerminalStepId>,
-) -> Result<String, String> {
+) -> Result<FullPipelineResult, String> {
     state.config_service.save(&config)?;
     orchestrator::run_full_pipeline(
         &config,
@@ -297,6 +318,9 @@ pub fn run() {
             run_health_check,
             check_github_dns,
             inspect_folders,
+            inspect_language_status,
+            apply_language_settings,
+            restart_computer,
             migrate_folders,
             restore_folders_snapshot,
             restore_folders_defaults,
@@ -458,7 +482,22 @@ mod tests {
         }"#;
         fs::write(svc.config_file_path(), legacy).unwrap();
         let migrated = svc.load();
-        assert_eq!(migrated.schema_version, 5);
+        assert_eq!(migrated.schema_version, 8);
+        assert!(migrated.pipeline.include_folders);
+        assert!(migrated.pipeline.include_language);
+        assert!(migrated.pipeline.include_general_software);
+        assert!(migrated.pipeline.include_terminal_beautify);
+        assert!(migrated.pipeline.include_dev_software);
+        assert!(migrated.pipeline.include_ai_cli);
+        assert!(migrated.language.install_zh_cn_pack);
+        assert!(!migrated.language.install_en_us_pack);
+        assert!(!migrated.language.install_ja_jp_pack);
+        assert!(migrated.language.add_zh_cn_ime);
+        assert!(migrated.language.add_en_us_keyboard);
+        assert!(!migrated.language.add_ja_jp_ime);
+        assert_eq!(migrated.language.target_system_locale, "zh-CN");
+        assert!(migrated.language.target_display_language.is_empty());
+        assert!(migrated.language.target_region_preset.is_empty());
         assert_eq!(migrated.terminal.prompt_preset, "starship");
         let git_item = migrated
             .software_catalog
@@ -611,5 +650,78 @@ mod tests {
             terminal_beautify::POWERSHELL_CORE_PROFILE_GUID
         );
         assert_eq!(val["schemes"][0]["name"], "Catppuccin Mocha");
+    }
+
+    #[test]
+    fn language_helpers_detect_tags_ime_order_and_scripts() {
+        assert_eq!(language_service::lcid_hex_to_tag("0804"), "zh-CN");
+        assert_eq!(language_service::lcid_hex_to_tag("0409"), "en-US");
+        assert_eq!(language_service::lcid_hex_to_tag("0411"), "ja-JP");
+        assert!(language_service::is_simplified_chinese_tag("zh-CN"));
+        assert!(language_service::is_simplified_chinese_tag("zh-Hans-CN"));
+        assert!(!language_service::is_simplified_chinese_tag("zh-TW"));
+        assert!(language_service::is_japanese_tag("ja-JP"));
+
+        let (has_zh, en_first) = language_service::evaluate_ime_order(&[
+            "en-US".to_string(),
+            "zh-Hans-CN".to_string(),
+            "ja-JP".to_string(),
+        ]);
+        assert!(has_zh);
+        assert!(en_first);
+
+        let (has_zh2, en_first2) = language_service::evaluate_ime_order(&[
+            "zh-CN".to_string(),
+            "en-US".to_string(),
+        ]);
+        assert!(has_zh2);
+        assert!(!en_first2);
+
+        let net = NetworkSettingsConfig {
+            enable_proxy: true,
+            proxy_url: "http://127.0.0.1:7890".into(),
+            git_hub_mirror_prefix: String::new(),
+        };
+        let elev = language_service::build_elevated_language_script(
+            &["zh-CN", "ja-JP"],
+            Some("zh-CN"),
+            None,
+            Some("Tokyo Standard Time"),
+            &net,
+            r"C:\Temp\lang.log",
+        );
+        assert!(elev.contains("Install-Language -Language 'zh-CN'"));
+        assert!(elev.contains("Install-Language -Language 'ja-JP'"));
+        assert!(elev.contains("Set-WinSystemLocale -SystemLocale 'zh-CN'"));
+        assert!(elev.contains("Set-TimeZone -Id 'Tokyo Standard Time'"));
+        assert!(!elev.contains("Set-SystemPreferredUILanguage"));
+
+        let user_keep_en_ui = language_service::build_user_language_script(
+            true,
+            true,
+            true,
+            true,
+            None,
+            "en-US",
+            None,
+        );
+        assert!(user_keep_en_ui.contains("Set-WinUserLanguageList"));
+        assert!(user_keep_en_ui.contains("ja-JP"));
+        assert!(!user_keep_en_ui.contains("Set-WinUILanguageOverride -Language 'zh-CN'"));
+
+        let user_ja_ui = language_service::build_user_language_script(
+            true,
+            true,
+            true,
+            true,
+            Some("ja-JP"),
+            "en-US",
+            Some(("ja-JP", 122)),
+        );
+        assert!(user_ja_ui.contains("Set-WinUILanguageOverride -Language 'ja-JP'"));
+        assert!(user_ja_ui.contains("Set-Culture -CultureInfo 'ja-JP'"));
+
+        let live = language_service::inspect_language_status();
+        assert!(!live.edition_id.is_empty());
     }
 }
