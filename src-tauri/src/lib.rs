@@ -99,13 +99,6 @@ fn get_default_ai_cli_tools() -> Vec<AiCliItemConfig> {
 }
 
 #[tauri::command]
-fn resolve_local_repo_path(state: State<'_, AppState>, terminal: TerminalSettingsConfig) -> String {
-    terminal_beautify::resolve_local_repo_path(&terminal, state.config_service.base_dir())
-        .to_string_lossy()
-        .to_string()
-}
-
-#[tauri::command]
 async fn run_health_check(
     state: State<'_, AppState>,
     config: AppConfig,
@@ -301,7 +294,6 @@ pub fn run() {
             export_config,
             import_config,
             get_default_ai_cli_tools,
-            resolve_local_repo_path,
             run_health_check,
             check_github_dns,
             inspect_folders,
@@ -329,7 +321,6 @@ mod tests {
     use super::*;
     use base64::Engine;
     use std::fs;
-    use std::path::PathBuf;
 
     #[test]
     fn powershell_latest_comparison_works() {
@@ -453,20 +444,91 @@ mod tests {
         let raw = fs::read(svc.config_file_path()).unwrap();
         assert!(!(raw.len() >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF));
 
-        // Migrate legacy v1 config -> v3 (adds gh + Tauri v2 dev tools + reassigns dev group)
-        let legacy = r#"{ "schemaVersion": 1, "softwareCatalog": [ { "id": "git", "name": "Git", "wingetId": "Git.Git" } ] }"#;
+        // Migrate legacy v1 config -> v5 (ignores legacy terminal repo fields, adds gh + Tauri v2 dev tools + Python with pip libs + reassigns dev group)
+        let legacy = r#"{
+          "schemaVersion": 1,
+          "terminal": {
+            "repoUrl": "https://cnb.cool/shanhaobo/wocowterm-settings.git",
+            "localRepoPath": "wocowterm-settings",
+            "promptPreset": "starship"
+          },
+          "softwareCatalog": [
+            { "id": "git", "name": "Git", "wingetId": "Git.Git", "description": "拉取 wocowterm-settings 仓库与日常开发必备" }
+          ]
+        }"#;
         fs::write(svc.config_file_path(), legacy).unwrap();
         let migrated = svc.load();
-        assert_eq!(migrated.schema_version, 3);
-        assert!(migrated.software_catalog.iter().any(|s| s.id == "git" && s.group == models::SoftwareGroup::Dev));
+        assert_eq!(migrated.schema_version, 5);
+        assert_eq!(migrated.terminal.prompt_preset, "starship");
+        let git_item = migrated
+            .software_catalog
+            .iter()
+            .find(|s| s.id == "git")
+            .unwrap();
+        assert_eq!(git_item.group, models::SoftwareGroup::Dev);
+        assert!(!git_item.description.contains("wocowterm-settings"));
         assert!(migrated.software_catalog.iter().any(|s| s.id == "gh" && s.group == models::SoftwareGroup::Dev));
         assert!(migrated.software_catalog.iter().any(|s| s.id == "rustup" && s.winget_id == "Rustlang.Rustup" && s.group == models::SoftwareGroup::Dev));
         assert!(migrated.software_catalog.iter().any(|s| s.id == "msvc-buildtools" && !s.winget_override_args.is_empty() && s.group == models::SoftwareGroup::Dev));
         assert!(migrated.software_catalog.iter().any(|s| s.id == "webview2" && s.winget_id == "Microsoft.EdgeWebView2Runtime"));
         assert!(migrated.software_catalog.iter().any(|s| s.id == "dotnet10" && s.winget_id == "Microsoft.DotNet.SDK.10"));
+        let py = migrated
+            .software_catalog
+            .iter()
+            .find(|s| s.id == "python")
+            .expect("python item should be migrated");
+        assert_eq!(py.group, models::SoftwareGroup::Dev);
+        assert_eq!(py.winget_id, "Python.Python.3.13");
+        for expected_pkg in [
+            "numpy",
+            "pillow",
+            "pandas",
+            "scipy",
+            "matplotlib",
+            "requests",
+            "tqdm",
+            "pyyaml",
+            "openpyxl",
+        ] {
+            assert!(py.pip_packages.iter().any(|p| p == expected_pkg));
+        }
         assert_eq!(migrated.ai_cli_tools.len(), 3);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn python_helpers_parse_versions_tags_and_missing_packages() {
+        assert_eq!(
+            software::preferred_python_dir_tag("Python.Python.3.13"),
+            Some("313".to_string())
+        );
+        assert_eq!(software::preferred_python_dir_tag("Git.Git"), None);
+
+        assert_eq!(
+            software::parse_python_version_output("Python 3.13.17", ""),
+            Some("3.13.17".to_string())
+        );
+        assert_eq!(
+            software::parse_python_version_output(
+                "Python was not found; run without arguments to install from the Microsoft Store",
+                ""
+            ),
+            None
+        );
+
+        assert_eq!(
+            software::parse_missing_pip_output("WOCOW_MISSING:"),
+            Some(Vec::<String>::new())
+        );
+        assert_eq!(
+            software::parse_missing_pip_output("some log\nWOCOW_MISSING:numpy,pillow,pyyaml\n"),
+            Some(vec![
+                "numpy".to_string(),
+                "pillow".to_string(),
+                "pyyaml".to_string()
+            ])
+        );
     }
 
     #[test]
@@ -490,12 +552,64 @@ mod tests {
     }
 
     #[test]
-    fn resolve_local_repo_path_resolves_relative() {
-        let cfg = TerminalSettingsConfig {
-            local_repo_path: "wocowterm-settings".into(),
-            ..TerminalSettingsConfig::default()
-        };
-        let resolved = terminal_beautify::resolve_local_repo_path(&cfg, Path::new(r"D:\Tools\App"));
-        assert_eq!(resolved, PathBuf::from(r"D:\Tools\App\wocowterm-settings"));
+    fn builtin_wocowterm_assets_are_embedded_and_valid() {
+        for (name, content) in [
+            (
+                "Microsoft.PowerShell_profile.ps1",
+                terminal_beautify::BUILTIN_POWERSHELL_PROFILE,
+            ),
+            (
+                "windows-terminal-defaults.jsonc",
+                terminal_beautify::BUILTIN_WT_DEFAULTS_JSONC,
+            ),
+            ("starship.toml", terminal_beautify::BUILTIN_STARSHIP_TOML),
+            (
+                "catppuccin_mocha.omp.json",
+                terminal_beautify::BUILTIN_CATPPUCCIN_OMP_JSON,
+            ),
+            (
+                "powerlevel10k_rainbow.omp.json",
+                terminal_beautify::BUILTIN_RAINBOW_OMP_JSON,
+            ),
+            (
+                "fastfetch.jsonc",
+                terminal_beautify::BUILTIN_FASTFETCH_JSONC,
+            ),
+            (
+                "Catppuccin Mocha.tmTheme",
+                terminal_beautify::BUILTIN_BAT_CATPPUCCIN_TMTHEME,
+            ),
+            (
+                "gitconfig-delta",
+                terminal_beautify::BUILTIN_GITCONFIG_DELTA,
+            ),
+        ] {
+            assert!(!content.trim().is_empty(), "{name} should not be empty");
+            assert!(
+                !content.starts_with('\u{feff}'),
+                "{name} should not contain UTF-8 BOM"
+            );
+        }
+
+        // Verify JSON / JSONC assets parse and WT merge works directly with embedded defaults
+        let _: serde_json::Value =
+            serde_json::from_str(terminal_beautify::BUILTIN_CATPPUCCIN_OMP_JSON).unwrap();
+        let _: serde_json::Value =
+            serde_json::from_str(terminal_beautify::BUILTIN_RAINBOW_OMP_JSON).unwrap();
+        let cleaned_ff = terminal_beautify::strip_jsonc(terminal_beautify::BUILTIN_FASTFETCH_JSONC);
+        let _: serde_json::Value = serde_json::from_str(&cleaned_ff).unwrap();
+
+        let merged = terminal_beautify::merge_windows_terminal_settings_json(
+            "{}",
+            terminal_beautify::BUILTIN_WT_DEFAULTS_JSONC,
+            true,
+        )
+        .unwrap();
+        let val: serde_json::Value = serde_json::from_str(&merged).unwrap();
+        assert_eq!(
+            val["defaultProfile"],
+            terminal_beautify::POWERSHELL_CORE_PROFILE_GUID
+        );
+        assert_eq!(val["schemes"][0]["name"], "Catppuccin Mocha");
     }
 }

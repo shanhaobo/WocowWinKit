@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const CURRENT_SCHEMA_VERSION: u32 = 3;
+pub const CURRENT_SCHEMA_VERSION: u32 = 5;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,10 +71,6 @@ impl Default for FolderSettingsConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalSettingsConfig {
-    #[serde(default = "default_repo_url")]
-    pub repo_url: String,
-    #[serde(default = "default_local_repo_path")]
-    pub local_repo_path: String,
     #[serde(default = "default_prompt_preset")]
     pub prompt_preset: String,
     #[serde(default = "default_true")]
@@ -87,12 +83,6 @@ pub struct TerminalSettingsConfig {
     pub nerd_font_family_check: String,
 }
 
-fn default_repo_url() -> String {
-    "https://cnb.cool/shanhaobo/wocowterm-settings.git".to_string()
-}
-fn default_local_repo_path() -> String {
-    "wocowterm-settings".to_string()
-}
 fn default_prompt_preset() -> String {
     "rainbow".to_string()
 }
@@ -109,8 +99,6 @@ fn default_font_check() -> String {
 impl Default for TerminalSettingsConfig {
     fn default() -> Self {
         Self {
-            repo_url: default_repo_url(),
-            local_repo_path: default_local_repo_path(),
             prompt_preset: default_prompt_preset(),
             set_power_shell7_as_wt_default: true,
             nerd_font_release_tag: default_latest(),
@@ -196,6 +184,8 @@ pub struct SoftwareItemConfig {
     pub silent_args: String,
     #[serde(default)]
     pub detect_command: String,
+    #[serde(default)]
+    pub pip_packages: Vec<String>,
     #[serde(default)]
     pub is_core_dependency: bool,
     #[serde(default)]
@@ -327,7 +317,6 @@ pub struct FolderRestoreSummary {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TerminalStepId {
-    SyncRepo,
     InstallNerdFontHklm,
     InstallPowerShellModules,
     DeployConfigFiles,
@@ -359,7 +348,7 @@ pub struct EnvironmentHealthReport {
     pub git_installed: bool,
     pub winget_available: bool,
     pub nerd_font_installed_hklm: bool,
-    pub repo_cloned: bool,
+    pub terminal_configs_deployed: bool,
     pub current_prompt_preset: String,
     pub git_hub_dns_hijacked: bool,
     pub git_hub_dns_detail: String,

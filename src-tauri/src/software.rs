@@ -7,8 +7,8 @@ use crate::network;
 use crate::process_runner::{find_executable, refresh_process_path, run_elevated, run_process};
 use crate::pwsh_install;
 use crate::win32_native;
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 use winreg::RegKey;
 
@@ -88,6 +88,10 @@ pub async fn detect_one(item: &SoftwareItemConfig, log: &LogService) -> Software
                 status_message: "未安装（点击安装最新稳定版）".to_string(),
             }
         };
+    }
+
+    if item.detect_command.trim().eq_ignore_ascii_case("python") || !item.pip_packages.is_empty() {
+        return detect_python_item(item).await;
     }
 
     if !item.detect_command.trim().is_empty() {
@@ -205,12 +209,62 @@ pub async fn install_one(
 
     refresh_process_path();
     if ok {
-        let mut status = detect_one(item, log).await;
-        if status.status != InstallStatus::Installed {
-            status.status = InstallStatus::Installed;
-            status.status_message = detail.clone();
+        let mut final_detail = detail;
+        if !item.pip_packages.is_empty() {
+            let clean_pkgs: Vec<String> = item
+                .pip_packages
+                .iter()
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !clean_pkgs.is_empty() {
+                log.emit_status(format!(
+                    "正在为 {} 安装 pip 常用库 ({} 个)...",
+                    item.name,
+                    clean_pkgs.len()
+                ));
+                let Some((py_exe, py_ver)) = detect_python_executable(&item.winget_id).await else {
+                    let msg = "Python 安装后未定位到有效的 python.exe，请重开程序后重试 pip 库安装"
+                        .to_string();
+                    log.error("Software", format!("{}: {msg}", item.name));
+                    return SoftwareStatusResult {
+                        id: item.id.clone(),
+                        status: InstallStatus::Failed,
+                        installed_version: "-".to_string(),
+                        status_message: msg,
+                    };
+                };
+
+                log.info(
+                    "Software",
+                    format!(
+                        "使用 Python {py_ver} ({py_exe}) 安装 {} 个 pip 库: {}",
+                        clean_pkgs.len(),
+                        clean_pkgs.join(", ")
+                    ),
+                );
+                let (pip_ok, pip_detail) =
+                    install_pip_packages(&py_exe, &clean_pkgs, network_cfg, log).await;
+                if !pip_ok {
+                    let msg = format!("Python {py_ver} 已安装，但 pip 库安装失败: {pip_detail}");
+                    log.error("Software", format!("{}: {msg}", item.name));
+                    return SoftwareStatusResult {
+                        id: item.id.clone(),
+                        status: InstallStatus::Failed,
+                        installed_version: py_ver,
+                        status_message: msg,
+                    };
+                }
+                final_detail = format!("Python {py_ver} 与 {} 个 pip 库安装完成", clean_pkgs.len());
+            }
         }
-        log.success("Software", format!("{}: {detail}", item.name));
+
+        let mut status = detect_one(item, log).await;
+        if status.status != InstallStatus::Installed && item.pip_packages.is_empty() {
+            status.status = InstallStatus::Installed;
+            status.status_message = final_detail.clone();
+        }
+        log.success("Software", format!("{}: {final_detail}", item.name));
         status
     } else {
         log.error("Software", format!("{} 安装失败: {detail}", item.name));
@@ -465,4 +519,451 @@ fn detect_webview2_version() -> Option<String> {
     }
 
     None
+}
+
+pub fn preferred_python_dir_tag(winget_id: &str) -> Option<String> {
+    let trimmed = winget_id.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let ver = lower.strip_prefix("python.python.")?;
+    let digits: String = ver.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() >= 2 {
+        Some(digits)
+    } else {
+        None
+    }
+}
+
+pub fn parse_python_version_output(stdout: &str, stderr: &str) -> Option<String> {
+    let combined = if stdout.trim().is_empty() {
+        stderr
+    } else {
+        stdout
+    };
+    for line in combined.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("Python ") {
+            let ver = rest.split_whitespace().next().unwrap_or("").trim();
+            if ver.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                return Some(ver.to_string());
+            }
+        }
+    }
+    None
+}
+
+pub fn parse_missing_pip_output(stdout: &str) -> Option<Vec<String>> {
+    const MARKER: &str = "WOCOW_MISSING:";
+    for line in stdout.lines() {
+        if let Some(rest) = line.trim().strip_prefix(MARKER) {
+            let trimmed = rest.trim();
+            if trimmed.is_empty() {
+                return Some(Vec::new());
+            }
+            let list = trimmed
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .collect();
+            return Some(list);
+        }
+    }
+    None
+}
+
+fn parse_version_sort_key(text: &str) -> (u32, u32, u32) {
+    let nums: Vec<u32> = text
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u32>().ok())
+        .collect();
+    (
+        nums.first().copied().unwrap_or(0),
+        nums.get(1).copied().unwrap_or(0),
+        nums.get(2).copied().unwrap_or(0),
+    )
+}
+
+fn scan_python_subdirs(parent: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return Vec::new();
+    };
+    let mut found: Vec<((u32, u32, u32), PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let low = name.to_ascii_lowercase();
+        if !low.starts_with("python") {
+            continue;
+        }
+        let exe = path.join("python.exe");
+        if exe.is_file() {
+            let digits: String = low
+                .trim_start_matches("python")
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            let key = if digits.len() >= 2 {
+                let major = digits[..1].parse::<u32>().unwrap_or(0);
+                let minor = digits[1..].parse::<u32>().unwrap_or(0);
+                (major, minor, 0)
+            } else {
+                parse_version_sort_key(&name)
+            };
+            found.push((key, exe));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
+fn scan_python_registry() -> Vec<PathBuf> {
+    let mut found: Vec<((u32, u32, u32), PathBuf)> = Vec::new();
+    for root in [
+        RegKey::predef(HKEY_CURRENT_USER),
+        RegKey::predef(HKEY_LOCAL_MACHINE),
+    ] {
+        let Ok(core) = root.open_subkey_with_flags(r"Software\Python\PythonCore", KEY_READ) else {
+            continue;
+        };
+        for ver_name in core.enum_keys().flatten() {
+            let Ok(ver_key) = core.open_subkey_with_flags(&ver_name, KEY_READ) else {
+                continue;
+            };
+            let Ok(install_key) = ver_key.open_subkey_with_flags("InstallPath", KEY_READ) else {
+                continue;
+            };
+            let exe = install_key
+                .get_value::<String, _>("ExecutablePath")
+                .ok()
+                .map(|s| PathBuf::from(s.trim().trim_matches('"')))
+                .or_else(|| {
+                    install_key
+                        .get_value::<String, _>("")
+                        .ok()
+                        .map(|dir| Path::new(dir.trim().trim_matches('"')).join("python.exe"))
+                });
+            if let Some(exe_path) = exe {
+                if exe_path.is_file() {
+                    found.push((parse_version_sort_key(&ver_name), exe_path));
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
+fn is_windows_apps_path(path: &Path) -> bool {
+    path.to_string_lossy()
+        .to_ascii_lowercase()
+        .contains(r"\microsoft\windowsapps\")
+}
+
+fn collect_python_candidates(winget_id: &str) -> Vec<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut push_unique = |p: PathBuf| {
+        if !p.is_file() {
+            return;
+        }
+        let key = p.to_string_lossy().to_ascii_lowercase();
+        if seen.insert(key) {
+            candidates.push(p);
+        }
+    };
+
+    let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
+
+    // 1. Prefer the specific minor version configured in winget_id (e.g., Python.Python.3.13 -> Python313)
+    if let Some(tag) = preferred_python_dir_tag(winget_id) {
+        let dir_name = format!("Python{tag}");
+        if !local_app.is_empty() {
+            push_unique(
+                Path::new(&local_app)
+                    .join("Programs")
+                    .join("Python")
+                    .join(&dir_name)
+                    .join("python.exe"),
+            );
+        }
+        push_unique(Path::new(&pf).join(&dir_name).join("python.exe"));
+        push_unique(Path::new(r"C:\").join(&dir_name).join("python.exe"));
+    }
+
+    // 2. Official Python registry entries (sorted newest first)
+    for exe in scan_python_registry() {
+        push_unique(exe);
+    }
+
+    // 3. Standard install directories (sorted newest first)
+    if !local_app.is_empty() {
+        for exe in scan_python_subdirs(&Path::new(&local_app).join("Programs").join("Python")) {
+            push_unique(exe);
+        }
+    }
+    for exe in scan_python_subdirs(Path::new(&pf)) {
+        push_unique(exe);
+    }
+    for exe in scan_python_subdirs(Path::new(r"C:\")) {
+        push_unique(exe);
+    }
+
+    // 4. PATH entries: real installs first, WindowsApps stubs last (always verified via --version)
+    let mut windows_apps_candidates: Vec<PathBuf> = Vec::new();
+    let path_env = std::env::var("PATH").unwrap_or_default();
+    for raw_dir in path_env.split(';') {
+        let dir = raw_dir.trim().trim_matches('"');
+        if dir.is_empty() {
+            continue;
+        }
+        let full = Path::new(dir).join("python.exe");
+        if full.is_file() {
+            if is_windows_apps_path(&full) {
+                windows_apps_candidates.push(full);
+            } else {
+                push_unique(full);
+            }
+        }
+    }
+
+    for exe in windows_apps_candidates {
+        push_unique(exe);
+    }
+
+    candidates
+}
+
+async fn verify_python_version(exe: &Path) -> Option<String> {
+    let exe_str = exe.to_string_lossy().to_string();
+    let res = run_process(&exe_str, &["--version"], None, None, None)
+        .await
+        .ok()?;
+    if !res.success() {
+        return None;
+    }
+    parse_python_version_output(&res.stdout, &res.stderr)
+}
+
+async fn detect_python_executable(winget_id: &str) -> Option<(String, String)> {
+    for candidate in collect_python_candidates(winget_id) {
+        if let Some(ver) = verify_python_version(&candidate).await {
+            return Some((candidate.to_string_lossy().to_string(), ver));
+        }
+    }
+
+    // Fallback: Python Launcher for Windows (py.exe)
+    if let Some(py_launcher) = find_executable("py") {
+        if let Ok(res) = run_process(
+            &py_launcher,
+            &["-3", "-c", "import sys; print(sys.executable)"],
+            None,
+            None,
+            None,
+        )
+        .await
+        {
+            if res.success() {
+                if let Some(line) = res.stdout.lines().map(str::trim).find(|l| !l.is_empty()) {
+                    let path = PathBuf::from(line);
+                    if path.is_file() {
+                        if let Some(ver) = verify_python_version(&path).await {
+                            return Some((path.to_string_lossy().to_string(), ver));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    None
+}
+
+async fn check_missing_pip_packages(
+    python_exe: &str,
+    packages: &[String],
+) -> Result<Vec<String>, String> {
+    let clean: Vec<&str> = packages
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if clean.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    const CHECK_SCRIPT: &str = r#"import importlib.metadata as m, re, sys
+missing = []
+for raw in sys.argv[1:]:
+    name = re.split(r'[<>=!~;\[\s]', raw.strip(), 1)[0]
+    if not name:
+        continue
+    try:
+        m.distribution(name)
+    except m.PackageNotFoundError:
+        missing.append(name)
+print("WOCOW_MISSING:" + ",".join(missing))"#;
+
+    let mut args: Vec<&str> = Vec::with_capacity(clean.len() + 2);
+    args.push("-c");
+    args.push(CHECK_SCRIPT);
+    args.extend(clean);
+
+    let res = run_process(python_exe, &args, None, None, None).await?;
+    if !res.success() {
+        let detail = if res.stderr.is_empty() {
+            res.stdout
+        } else {
+            res.stderr
+        };
+        return Err(detail
+            .lines()
+            .last()
+            .unwrap_or("检测脚本执行失败")
+            .to_string());
+    }
+
+    parse_missing_pip_output(&res.stdout).ok_or_else(|| "未解析到 pip 包检测输出".to_string())
+}
+
+async fn detect_python_item(item: &SoftwareItemConfig) -> SoftwareStatusResult {
+    let clean_pkgs: Vec<String> = item
+        .pip_packages
+        .iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect();
+
+    let Some((py_exe, py_ver)) = detect_python_executable(&item.winget_id).await else {
+        let msg = if clean_pkgs.is_empty() {
+            "未安装".to_string()
+        } else {
+            format!("未安装 (含 {} 个常用 pip 库)", clean_pkgs.len())
+        };
+        return SoftwareStatusResult {
+            id: item.id.clone(),
+            status: InstallStatus::NotInstalled,
+            installed_version: "-".to_string(),
+            status_message: msg,
+        };
+    };
+
+    if clean_pkgs.is_empty() {
+        return SoftwareStatusResult {
+            id: item.id.clone(),
+            status: InstallStatus::Installed,
+            installed_version: py_ver.clone(),
+            status_message: format!("已安装 (Python {py_ver})"),
+        };
+    }
+
+    match check_missing_pip_packages(&py_exe, &clean_pkgs).await {
+        Ok(missing) if missing.is_empty() => SoftwareStatusResult {
+            id: item.id.clone(),
+            status: InstallStatus::Installed,
+            installed_version: py_ver.clone(),
+            status_message: format!(
+                "已安装 (Python {py_ver} · {}/{} 库已就绪)",
+                clean_pkgs.len(),
+                clean_pkgs.len()
+            ),
+        },
+        Ok(missing) => {
+            let preview = if missing.len() <= 3 {
+                missing.join(", ")
+            } else {
+                format!("{} 等", missing[..3].join(", "))
+            };
+            SoftwareStatusResult {
+                id: item.id.clone(),
+                status: InstallStatus::UpgradeNeeded,
+                installed_version: py_ver.clone(),
+                status_message: format!(
+                    "Python {py_ver} 已装，缺 {} 个库 ({preview})",
+                    missing.len()
+                ),
+            }
+        }
+        Err(err) => SoftwareStatusResult {
+            id: item.id.clone(),
+            status: InstallStatus::UpgradeNeeded,
+            installed_version: py_ver.clone(),
+            status_message: format!("Python {py_ver} 已装，库检测失败 ({err})"),
+        },
+    }
+}
+
+async fn install_pip_packages(
+    python_exe: &str,
+    packages: &[String],
+    network_cfg: &NetworkSettingsConfig,
+    log: &LogService,
+) -> (bool, String) {
+    let extra_env = build_proxy_env(network_cfg);
+
+    // Ensure pip module is available
+    let pip_check = run_process(
+        python_exe,
+        &["-m", "pip", "--version"],
+        None,
+        None,
+        extra_env.as_ref(),
+    )
+    .await;
+    if !matches!(pip_check, Ok(ref r) if r.success()) {
+        log.info("Software", "未检测到 pip，正在执行 python -m ensurepip --upgrade...");
+        let _ = run_process(
+            python_exe,
+            &["-m", "ensurepip", "--upgrade"],
+            None,
+            Some((log, "pip/ensurepip")),
+            extra_env.as_ref(),
+        )
+        .await;
+    }
+
+    let mut args: Vec<&str> = vec![
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "--disable-pip-version-check",
+    ];
+    for pkg in packages {
+        args.push(pkg.as_str());
+    }
+
+    let res = match run_process(
+        python_exe,
+        &args,
+        None,
+        Some((log, "pip")),
+        extra_env.as_ref(),
+    )
+    .await
+    {
+        Ok(r) => r,
+        Err(e) => return (false, e),
+    };
+
+    if res.success() {
+        (true, format!("已安装 {} 个 pip 库", packages.len()))
+    } else {
+        let src = if res.stderr.trim().is_empty() {
+            &res.stdout
+        } else {
+            &res.stderr
+        };
+        let last_line = src
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .last()
+            .unwrap_or("pip 返回非零退出码");
+        (false, format!("{last_line} (ExitCode={})", res.exit_code))
+    }
 }

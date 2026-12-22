@@ -1,0 +1,43 @@
+// Windows Terminal 参考片段 —— 由 install.ps1 合并进你的 settings.json
+// 路径: %LOCALAPPDATA%\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json
+// 这里只列“要合并的两块”: profiles.defaults 与 Catppuccin Mocha 配色方案。
+{
+  "profiles": {
+    "defaults": {
+      "font": { "face": "JetBrainsMono NF", "size": 11.0, "weight": "normal" },
+      "colorScheme": "Catppuccin Mocha",
+      "padding": "12",
+      "antialiasingMode": "grayscale",
+      "cursorShape": "filledBox",
+      "useAcrylic": false,
+      "opacity": 97,
+      "scrollbarState": "hidden",
+      "snapOnInput": true
+    }
+  },
+  "schemes": [
+    {
+      "name": "Catppuccin Mocha",
+      "cursorColor": "#F5E0DC",
+      "selectionBackground": "#585B70",
+      "background": "#1E1E2E",
+      "foreground": "#CDD6F4",
+      "black": "#45475A",
+      "red": "#F38BA8",
+      "green": "#A6E3A1",
+      "yellow": "#F9E2AF",
+      "blue": "#89B4FA",
+      "purple": "#F5C2E7",
+      "cyan": "#94E2D5",
+      "white": "#BAC2DE",
+      "brightBlack": "#585B70",
+      "brightRed": "#F38BA8",
+      "brightGreen": "#A6E3A1",
+      "brightYellow": "#F9E2AF",
+      "brightBlue": "#89B4FA",
+      "brightPurple": "#F5C2E7",
+      "brightCyan": "#94E2D5",
+      "brightWhite": "#A6ADC8"
+    }
+  ]
+}

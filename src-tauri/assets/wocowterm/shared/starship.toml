@@ -1,0 +1,117 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+format = """
+[╭─](bold #6c7086)$os$directory$git_branch$git_status$git_state\
+$fill\
+$nodejs$python$rust$golang$java$dotnet$package$cmd_duration
+[╰─](bold #6c7086)$character"""
+
+add_newline = true
+palette = "catppuccin"
+
+[fill]
+symbol = " "
+
+[character]
+success_symbol = "[❯](bold #a6e3a1)"
+error_symbol = "[❯](bold #f38ba8)"
+vimcmd_symbol = "[❮](bold #a6e3a1)"
+
+# ── Transient prompt ──
+# 命令回车后, 历史行的双行提示符塌成极简 ❯ → scrollback 翻页更干净。
+# zsh 经 `--profile transient` (见 .zshrc); pwsh 经 Invoke-Starship-TransientFunction (见 profile.ps1)。
+[profiles]
+transient = "$character"
+
+[os]
+disabled = false
+format = "[$symbol ](bold #cba6f7)"
+[os.symbols]
+Windows = ""
+Macos = ""
+Linux = ""
+
+[directory]
+style = "bold #89b4fa"
+read_only = "  "
+read_only_style = "#f38ba8"
+truncation_length = 4
+truncation_symbol = "…/"
+home_symbol = " ~"
+format = "[ $path ]($style)[$read_only]($read_only_style)"
+
+[git_branch]
+symbol = " "
+style = "bold #f9e2af"
+format = "[$symbol$branch]($style)"
+
+[git_status]
+style = "bold #f38ba8"
+format = "([ $all_status$ahead_behind]($style))"
+conflicted = "="
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇕⇡${ahead_count}⇣${behind_count}"
+untracked = "?${count}"
+stashed = "≡"
+modified = "!${count}"
+staged = "+${count}"
+renamed = "»${count}"
+deleted = "✘${count}"
+
+[git_state]
+format = '\([$state( $progress_current/$progress_total)]($style)\) '
+style = "bold #fab387"
+
+[cmd_duration]
+min_time = 500
+style = "bold #f9e2af"
+format = "[  $duration]($style)"
+
+[nodejs]
+symbol = " "
+style = "bold #a6e3a1"
+format = "[ $symbol($version) ]($style)"
+
+[python]
+symbol = " "
+style = "bold #f9e2af"
+format = '[ $symbol($version)(\($virtualenv\)) ]($style)'
+
+[rust]
+symbol = " "
+style = "bold #fab387"
+format = "[ $symbol($version) ]($style)"
+
+[golang]
+symbol = " "
+style = "bold #89dceb"
+format = "[ $symbol($version) ]($style)"
+
+[java]
+symbol = " "
+style = "bold #f38ba8"
+format = "[ $symbol($version) ]($style)"
+
+[dotnet]
+symbol = " "
+style = "bold #cba6f7"
+format = "[ $symbol($version) ]($style)"
+
+[package]
+symbol = " "
+style = "bold #94e2d5"
+format = "[ $symbol$version ]($style)"
+
+[palettes.catppuccin]
+rosewater = "#f5e0dc"
+flamingo = "#f2cdcd"
+pink = "#f5c2e7"
+mauve = "#cba6f7"
+red = "#f38ba8"
+peach = "#fab387"
+yellow = "#f9e2af"
+green = "#a6e3a1"
+teal = "#94e2d5"
+sky = "#89dceb"
+blue = "#89b4fa"

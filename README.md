@@ -10,15 +10,15 @@ Windows 个人习惯与开发环境一键配置工具（**Tauri v2 + Rust + Reac
    - 自动检测并跳过 OneDrive 托管目录，支持**一键还原到上次快照或 Windows 默认路径**。
 
 2. **三类软件分页管理（通用软件 / 开发软件 / AI 软件）**
-   - **通用软件**：内置 PowerShell 7 最新稳定版（GitHub Releases MSI 优先 + winget 备选，严格保留系统 5.1）、Windows Terminal 及 `wocowterm-settings` 依赖的全部现代 CLI 工具（`zoxide`、`fzf`、`rg`、`fd`、`bat`、`eza`、`delta`、`starship`、`oh-my-posh`、`fastfetch`）。
-   - **开发软件**：内置 Git、GitHub CLI (`gh`)、Node.js LTS、**Rustup (Rust 工具链)**、**VS 2022 C++ Build Tools (MSVC，自动附加 VCTools 工作负载)**、**Microsoft Edge WebView2 Runtime** 与 **.NET 10 SDK**，支持一键勾选 **Tauri v2 套件**。
+   - **通用软件**：内置 PowerShell 7 最新稳定版（GitHub Releases MSI 优先 + winget 备选，严格保留系统 5.1）、Windows Terminal 及终端美化依赖的全部现代 CLI 工具（`zoxide`、`fzf`、`rg`、`fd`、`bat`、`eza`、`delta`、`starship`、`oh-my-posh`、`fastfetch`）。
+   - **开发软件**：内置 Git、GitHub CLI (`gh`)、Node.js LTS、**Rustup (Rust 工具链)**、**VS 2022 C++ Build Tools (MSVC，自动附加 VCTools 工作负载)**、**Microsoft Edge WebView2 Runtime**、**.NET 10 SDK** 与 **Python 3.13 + 常用科学计算与图像库**（自动加入 PATH 并通过 `pip` 预装 `numpy`、`pillow`、`pandas`、`scipy`、`matplotlib`、`requests`、`tqdm`、`pyyaml`、`openpyxl`，支持逐项缺库检测与一键补装），支持一键勾选 **Tauri v2 套件**。
    - **AI 软件**：集中管理 **Antigravity CLI (`agy`)**、**OpenAI Codex CLI (`codex`)** 与 **Claude Code (`claude`)** 的官方 PowerShell 安装命令（含 `npm` 备选），支持一键复制、状态检测、内置 PowerShell 代理透传执行或独立终端运行。
    - **普通权限启动 + 按需提权**：主程序以普通用户身份运行，避免新版 `winget` 报 `0x8A15007D`；仅在安装 MSI 与机器级 HKLM 字体时自动拉起 UAC。支持在页面或 `wocow-config.json` 中自由增删 `winget`（含 `--override`）或直链安装包。
 
-4. **终端美化方案深度集成（[wocowterm-settings](https://cnb.cool/shanhaobo/wocowterm-settings)）**
-   - 动态 `clone/pull` 仓库至 `.exe` 同级目录 `wocowterm-settings`（支持自定义路径，兼容 `~/.winterm-repo` 与 `Sync-WinTerm`）。
+4. **终端美化方案全量内置（免外部仓库克隆，单 `.exe` 开箱即用）**
+   - 原 `wocowterm-settings` 的全部配置文件（`Microsoft.PowerShell_profile.ps1`、`starship.toml`、`powerlevel10k_rainbow.omp.json`、`catppuccin_mocha.omp.json`、`fastfetch.jsonc`、`Catppuccin Mocha.tmTheme`、`gitconfig-delta`、`windows-terminal-defaults.jsonc`）已直接收归工程 `src-tauri/assets/wocowterm/` 并编译内嵌至单文件 `.exe`，无需运行时 `git clone`。
    - **机器级 HKLM 字体安装**：直接从 Nerd Fonts Release 下载 `JetBrainsMono` 并注册到 `C:\Windows\Fonts` + `HKLM`，彻底避开 `winget-font` 卡死及打包版 Windows Terminal 枚举不到 HKCU 字体的问题。
-   - 使用 `pwsh.exe` 动态解析重定向后的 `$PROFILE`、安装 `Terminal-Icons` / `PSFzf`、部署 `starship` / `oh-my-posh` / `fastfetch` / `bat` 主题与 `git delta` 配置。
+   - 使用 `pwsh.exe` 动态解析重定向后的 `$PROFILE`、安装 `Terminal-Icons` / `PSFzf`、直接写出内置的 `starship` / `oh-my-posh` / `fastfetch` / `bat` 主题与 `~/.config/gitconfig-delta` 分页器配置。
    - 以 **UTF-8 无 BOM** 合并备份 Windows Terminal `settings.json`（Catppuccin Mocha 配色 + `JetBrainsMono NF`），并将 **PowerShell 7 设为默认配置**。
 
 5. **环境体检、网络诊断与绿色便携配置**
@@ -41,15 +41,15 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build -- --no-bundle
 ```
 
-生成的单文件可执行程序位于 `publish/WocowWinKit-v2.1.1.exe`。
+生成的单文件可执行程序位于 `publish/WocowWinKit-v2.3.1.exe`。
 
 ### 自动构建与发布（GitHub Actions）
 
-- 已配置 [.github/workflows/release.yml](.github/workflows/release.yml)，推送 `v*` 标签（如 `git tag -a v2.1.1 -m "..." && git push origin v2.1.1`）或在 Actions 页面手动触发 `workflow_dispatch` 时，GitHub Actions 会在 `windows-latest` 上自动完成前端构建、Rust 单元测试、单文件打包、生成 `SHA256SUMS.txt` 并自动发布 GitHub Release，无需本地手工上传 `.exe`。
+- 已配置 [.github/workflows/release.yml](.github/workflows/release.yml)，推送 `v*` 标签（如 `git tag -a v2.3.1 -m "..." && git push origin v2.3.1`）或在 Actions 页面手动触发 `workflow_dispatch` 时，GitHub Actions 会在 `windows-latest` 上自动完成前端构建、Rust 单元测试、单文件打包、生成 `SHA256SUMS.txt` 并自动发布 GitHub Release，无需本地手工上传 `.exe`。
 
 ### 版本号规范
 
-- 格式：`v<Major>.<Minor>.<Build>`（当前：`v2.1.1`）。
-- 每添加一个新功能，自动递增中间的小版本号（`Minor`），且最后一位编译版本号从 `1` 开始（如 `v2.1.1` → 下一个新功能 `v2.2.1`）。
-- 同一功能内修复或重新编译时，递增最后一位编译版本号（如 `v2.1.1` → `v2.1.2`）。
+- 格式：`v<Major>.<Minor>.<Build>`（当前：`v2.3.1`）。
+- 每添加一个新功能，自动递增中间的小版本号（`Minor`），且最后一位编译版本号从 `1` 开始（如 `v2.3.1` → 下一个新功能 `v2.4.1`）。
+- 同一功能内修复或重新编译时，递增最后一位编译版本号（如 `v2.3.1` → `v2.3.2`）。
 - v1.x WPF 版本已保留在 Git 历史与 `v1.3.1` 标签中。

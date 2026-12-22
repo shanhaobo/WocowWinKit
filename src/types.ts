@@ -18,7 +18,6 @@ export type FolderStatus =
   | "failed";
 
 export type TerminalStepId =
-  | "syncRepo"
   | "installNerdFontHklm"
   | "installPowerShellModules"
   | "deployConfigFiles"
@@ -32,8 +31,6 @@ export interface FolderSettingsConfig {
 }
 
 export interface TerminalSettingsConfig {
-  repoUrl: string;
-  localRepoPath: string;
   promptPreset: string;
   setPowerShell7AsWtDefault: boolean;
   nerdFontReleaseTag: string;
@@ -59,6 +56,7 @@ export interface SoftwareItemConfig {
   customDownloadUrl: string;
   silentArgs: string;
   detectCommand: string;
+  pipPackages?: string[];
   isCoreDependency: boolean;
   isTerminalDependency: boolean;
   isSelected: boolean;
@@ -156,7 +154,7 @@ export interface EnvironmentHealthReport {
   gitInstalled: boolean;
   wingetAvailable: boolean;
   nerdFontInstalledHklm: boolean;
-  repoCloned: boolean;
+  terminalConfigsDeployed: boolean;
   currentPromptPreset: string;
   gitHubDnsHijacked: boolean;
   gitHubDnsDetail: string;
@@ -181,16 +179,8 @@ export interface AppPathsInfo {
 
 export const DEFAULT_TERMINAL_STEPS: TerminalStepUiItem[] = [
   {
-    id: "syncRepo",
-    title: "1. 同步 wocowterm-settings 仓库",
-    description: "动态 clone/pull cnb.cool 仓库到程序 .exe 同级目录，保持与 Sync-WinTerm 兼容",
-    isSelected: true,
-    state: "pending",
-    statusMessage: "待执行",
-  },
-  {
     id: "installNerdFontHklm",
-    title: "2. 安装机器级 Nerd Font (HKLM)",
+    title: "1. 安装机器级 Nerd Font (HKLM)",
     description: "从 GitHub Release 下载 JetBrainsMono NF 并按需 UAC 提权写入 C:\\Windows\\Fonts 与 HKLM",
     isSelected: true,
     state: "pending",
@@ -198,7 +188,7 @@ export const DEFAULT_TERMINAL_STEPS: TerminalStepUiItem[] = [
   },
   {
     id: "installPowerShellModules",
-    title: "3. 安装 PowerShell 7 模块",
+    title: "2. 安装 PowerShell 7 模块",
     description: "通过 pwsh.exe 安装 Terminal-Icons 与 PSFzf 模块",
     isSelected: true,
     state: "pending",
@@ -206,24 +196,24 @@ export const DEFAULT_TERMINAL_STEPS: TerminalStepUiItem[] = [
   },
   {
     id: "deployConfigFiles",
-    title: "4. 部署终端配置文件与主题",
-    description: "通过 pwsh 动态解析 $PROFILE（兼容重定向后的文档目录），部署 starship/omp/fastfetch/bat 与预设开关",
+    title: "3. 部署内置终端配置文件与主题",
+    description: "通过 pwsh 动态解析 $PROFILE（兼容重定向后的文档目录），直接写出程序内置的 Profile、starship、oh-my-posh、fastfetch、bat 主题与预设开关",
     isSelected: true,
     state: "pending",
     statusMessage: "待执行",
   },
   {
     id: "configureGitDelta",
-    title: "5. 配置 Git Delta 分页器",
-    description: "将全局 git include.path 指向本地仓库 shared/gitconfig-delta",
+    title: "4. 配置 Git Delta 分页器",
+    description: "写出程序内置的 gitconfig-delta 至 ~/.config/gitconfig-delta 并关联全局 git include.path",
     isSelected: true,
     state: "pending",
     statusMessage: "待执行",
   },
   {
     id: "configureWindowsTerminal",
-    title: "6. 合并 Windows Terminal 设置",
-    description: "UTF-8 无 BOM 合并 Catppuccin Mocha 配色、字体与留白，并将 PowerShell 7 设为默认配置",
+    title: "5. 合并 Windows Terminal 设置",
+    description: "UTF-8 无 BOM 合并内置 Catppuccin Mocha 配色、字体与留白，并将 PowerShell 7 设为默认配置",
     isSelected: true,
     state: "pending",
     statusMessage: "待执行",

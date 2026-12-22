@@ -14,7 +14,7 @@ use chrono::Local;
 
 pub async fn run_health_check(
     config: &AppConfig,
-    config_service: &ConfigService,
+    _config_service: &ConfigService,
     log: &LogService,
 ) -> EnvironmentHealthReport {
     refresh_process_path();
@@ -36,9 +36,7 @@ pub async fn run_health_check(
     let winget_ok = find_executable("winget").is_some();
 
     let font_ok = win32_native::is_font_registered_in_hklm(&config.terminal.nerd_font_family_check);
-    let local_repo =
-        terminal_beautify::resolve_local_repo_path(&config.terminal, config_service.base_dir());
-    let repo_cloned = local_repo.join(".git").is_dir();
+    let terminal_configs_deployed = terminal_beautify::are_builtin_configs_deployed();
     let preset = terminal_beautify::read_current_prompt_preset();
 
     let (dns_hijacked, dns_detail) = network::check_github_dns().await;
@@ -61,7 +59,7 @@ pub async fn run_health_check(
         git_installed: git_ok,
         winget_available: winget_ok,
         nerd_font_installed_hklm: font_ok,
-        repo_cloned,
+        terminal_configs_deployed,
         current_prompt_preset: preset,
         git_hub_dns_hijacked: dns_hijacked,
         git_hub_dns_detail: dns_detail,
@@ -130,7 +128,7 @@ pub async fn run_full_pipeline(
     );
 
     // Stage 4: Terminal Beautify
-    log.emit_status("[阶段 4/5] 正在执行 wocowterm-settings 终端美化编排...");
+    log.emit_status("[阶段 4/5] 正在执行内置终端美化方案编排...");
     let (mut term_ok, mut term_fail) = (0usize, 0usize);
     for step_id in terminal_step_ids {
         let res = terminal_beautify::execute_step(

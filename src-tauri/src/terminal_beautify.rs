@@ -3,9 +3,7 @@ use crate::config_service::ConfigService;
 use crate::log_service::LogService;
 use crate::models::{NetworkSettingsConfig, TerminalSettingsConfig, TerminalStepId, TerminalStepResult};
 use crate::network;
-use crate::process_runner::{
-    expand_env_vars, find_executable, refresh_process_path, run_elevated, run_process,
-};
+use crate::process_runner::{find_executable, refresh_process_path, run_elevated, run_process};
 use crate::win32_native;
 use chrono::Local;
 use serde_json::{json, Map, Value};
@@ -17,19 +15,38 @@ use std::time::Duration;
 pub const POWERSHELL_CORE_PROFILE_GUID: &str = "{574e775e-4f2a-5b96-ac1e-a2962a402336}";
 pub const POWERSHELL_CORE_SOURCE: &str = "Windows.Terminal.PowershellCore";
 
-pub fn resolve_local_repo_path(terminal: &TerminalSettingsConfig, base_dir: &Path) -> PathBuf {
-    let raw = if terminal.local_repo_path.trim().is_empty() {
-        "wocowterm-settings"
-    } else {
-        terminal.local_repo_path.trim()
+pub const BUILTIN_POWERSHELL_PROFILE: &str =
+    include_str!("../assets/wocowterm/windows/Microsoft.PowerShell_profile.ps1");
+pub const BUILTIN_WT_DEFAULTS_JSONC: &str =
+    include_str!("../assets/wocowterm/windows/windows-terminal-defaults.jsonc");
+pub const BUILTIN_STARSHIP_TOML: &str =
+    include_str!("../assets/wocowterm/shared/starship.toml");
+pub const BUILTIN_CATPPUCCIN_OMP_JSON: &str =
+    include_str!("../assets/wocowterm/shared/catppuccin_mocha.omp.json");
+pub const BUILTIN_RAINBOW_OMP_JSON: &str =
+    include_str!("../assets/wocowterm/shared/powerlevel10k_rainbow.omp.json");
+pub const BUILTIN_FASTFETCH_JSONC: &str =
+    include_str!("../assets/wocowterm/shared/fastfetch.jsonc");
+pub const BUILTIN_BAT_CATPPUCCIN_TMTHEME: &str =
+    include_str!("../assets/wocowterm/shared/Catppuccin Mocha.tmTheme");
+pub const BUILTIN_GITCONFIG_DELTA: &str =
+    include_str!("../assets/wocowterm/shared/gitconfig-delta");
+
+pub fn are_builtin_configs_deployed() -> bool {
+    let Ok(home) = std::env::var("USERPROFILE") else {
+        return false;
     };
-    let expanded = expand_env_vars(raw).trim().to_string();
-    let p = PathBuf::from(&expanded);
-    if p.is_absolute() {
-        p
-    } else {
-        base_dir.join(p)
-    }
+    let home_p = Path::new(&home);
+    home_p.join(".config").join("starship.toml").is_file()
+        && home_p
+            .join(".config")
+            .join("catppuccin_mocha.omp.json")
+            .is_file()
+        && home_p
+            .join(".poshthemes")
+            .join("powerlevel10k_rainbow.omp.json")
+            .is_file()
+        && home_p.join(".config").join("gitconfig-delta").is_file()
 }
 
 pub fn find_windows_terminal_settings_path() -> Option<PathBuf> {
@@ -88,17 +105,15 @@ pub async fn execute_step(
     log: &LogService,
 ) -> TerminalStepResult {
     let title = match step_id {
-        TerminalStepId::SyncRepo => "1. 同步 wocowterm-settings 仓库",
-        TerminalStepId::InstallNerdFontHklm => "2. 安装机器级 Nerd Font (HKLM)",
-        TerminalStepId::InstallPowerShellModules => "3. 安装 PowerShell 7 模块",
-        TerminalStepId::DeployConfigFiles => "4. 部署终端配置文件与主题",
-        TerminalStepId::ConfigureGitDelta => "5. 配置 Git Delta 分页器",
-        TerminalStepId::ConfigureWindowsTerminal => "6. 合并 Windows Terminal 设置",
+        TerminalStepId::InstallNerdFontHklm => "1. 安装机器级 Nerd Font (HKLM)",
+        TerminalStepId::InstallPowerShellModules => "2. 安装 PowerShell 7 模块",
+        TerminalStepId::DeployConfigFiles => "3. 部署内置终端配置文件与主题",
+        TerminalStepId::ConfigureGitDelta => "4. 配置 Git Delta 分页器",
+        TerminalStepId::ConfigureWindowsTerminal => "5. 合并 Windows Terminal 设置",
     };
 
     log.emit_status(format!("终端美化: {title}"));
     let outcome = match step_id {
-        TerminalStepId::SyncRepo => sync_repo(terminal, config_service, log).await,
         TerminalStepId::InstallNerdFontHklm => {
             install_nerd_font_hklm(terminal, network_cfg, log).await
         }
@@ -106,9 +121,7 @@ pub async fn execute_step(
         TerminalStepId::DeployConfigFiles => {
             deploy_config_files(terminal, config_service, log).await
         }
-        TerminalStepId::ConfigureGitDelta => {
-            configure_git_delta(terminal, config_service, log).await
-        }
+        TerminalStepId::ConfigureGitDelta => configure_git_delta(log).await,
         TerminalStepId::ConfigureWindowsTerminal => {
             configure_windows_terminal(terminal, config_service, log).await
         }
@@ -132,79 +145,6 @@ pub async fn execute_step(
             }
         }
     }
-}
-
-async fn sync_repo(
-    terminal: &TerminalSettingsConfig,
-    config_service: &ConfigService,
-    log: &LogService,
-) -> Result<String, String> {
-    refresh_process_path();
-    let git = find_executable("git")
-        .ok_or_else(|| "未检测到 git.exe，请先安装 Git for Windows。".to_string())?;
-
-    let local_path = resolve_local_repo_path(terminal, config_service.base_dir());
-    let local_str = local_path.to_string_lossy().to_string();
-
-    if local_path.join(".git").is_dir() {
-        log.info("Terminal", format!("仓库已存在，执行 git pull 更新: {local_str}"));
-        let res = run_process(
-            &git,
-            &["-C", &local_str, "pull", "--ff-only"],
-            None,
-            Some((log, "git")),
-            None,
-        )
-        .await?;
-        if !res.success() {
-            log.warn(
-                "Terminal",
-                format!(
-                    "git pull 未能快进更新（可能存在本地改动），继续使用当前本地仓库: {}",
-                    res.stderr
-                ),
-            );
-        }
-    } else {
-        if let Some(parent) = local_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        if local_path.is_dir()
-            && fs::read_dir(&local_path)
-                .map(|mut it| it.next().is_some())
-                .unwrap_or(false)
-        {
-            return Err(format!("目标仓库目录非空且不是 git 仓库: {local_str}"));
-        }
-        log.info(
-            "Terminal",
-            format!("正在克隆 {} -> {local_str}", terminal.repo_url),
-        );
-        let res = run_process(
-            &git,
-            &["clone", terminal.repo_url.trim(), &local_str],
-            None,
-            Some((log, "git")),
-            None,
-        )
-        .await?;
-        if !res.success() {
-            return Err(format!(
-                "git clone 失败 (ExitCode={}): {}",
-                res.exit_code, res.stderr
-            ));
-        }
-    }
-
-    if !local_path.join("config").join("shared").is_dir()
-        || !local_path.join("config").join("windows").is_dir()
-    {
-        return Err(format!(
-            "仓库缺少 config/shared 或 config/windows 目录: {local_str}"
-        ));
-    }
-
-    Ok(format!("仓库就绪 ({local_str})"))
 }
 
 async fn install_nerd_font_hklm(
@@ -376,13 +316,6 @@ async fn deploy_config_files(
     let pwsh = find_executable("pwsh")
         .ok_or_else(|| "未找到 PowerShell 7 (pwsh.exe)，无法解析 PS7 $PROFILE 路径。".to_string())?;
 
-    let local_repo = resolve_local_repo_path(terminal, config_service.base_dir());
-    let shared_dir = local_repo.join("config").join("shared");
-    let win_dir = local_repo.join("config").join("windows");
-    if !shared_dir.is_dir() || !win_dir.is_dir() {
-        return Err("请先执行“同步 wocowterm-settings 仓库”步骤。".into());
-    }
-
     let prof_res = run_process(
         &pwsh,
         &["-NoProfile", "-NonInteractive", "-Command", "$PROFILE"],
@@ -433,27 +366,32 @@ async fn deploy_config_files(
         log.info("Terminal", format!("已备份原 $PROFILE -> {local_bak}"));
     }
 
-    fs::copy(win_dir.join("Microsoft.PowerShell_profile.ps1"), &profile_path)
-        .map_err(|e| format!("复制 PowerShell Profile 失败: {e}"))?;
-    fs::copy(shared_dir.join("starship.toml"), cfg_dir.join("starship.toml"))
-        .map_err(|e| format!("复制 starship.toml 失败: {e}"))?;
-    fs::copy(
-        shared_dir.join("catppuccin_mocha.omp.json"),
+    fs::write(&profile_path, BUILTIN_POWERSHELL_PROFILE.as_bytes())
+        .map_err(|e| format!("写出 PowerShell Profile 失败: {e}"))?;
+    fs::write(cfg_dir.join("starship.toml"), BUILTIN_STARSHIP_TOML.as_bytes())
+        .map_err(|e| format!("写出 starship.toml 失败: {e}"))?;
+    fs::write(
         cfg_dir.join("catppuccin_mocha.omp.json"),
+        BUILTIN_CATPPUCCIN_OMP_JSON.as_bytes(),
     )
-    .map_err(|e| format!("复制 catppuccin_mocha.omp.json 失败: {e}"))?;
-    fs::copy(
-        shared_dir.join("powerlevel10k_rainbow.omp.json"),
+    .map_err(|e| format!("写出 catppuccin_mocha.omp.json 失败: {e}"))?;
+    fs::write(
         posh_dir.join("powerlevel10k_rainbow.omp.json"),
+        BUILTIN_RAINBOW_OMP_JSON.as_bytes(),
     )
-    .map_err(|e| format!("复制 powerlevel10k_rainbow.omp.json 失败: {e}"))?;
-    fs::copy(shared_dir.join("fastfetch.jsonc"), ff_dir.join("config.jsonc"))
-        .map_err(|e| format!("复制 fastfetch.jsonc 失败: {e}"))?;
-    fs::copy(
-        shared_dir.join("Catppuccin Mocha.tmTheme"),
+    .map_err(|e| format!("写出 powerlevel10k_rainbow.omp.json 失败: {e}"))?;
+    fs::write(ff_dir.join("config.jsonc"), BUILTIN_FASTFETCH_JSONC.as_bytes())
+        .map_err(|e| format!("写出 fastfetch config.jsonc 失败: {e}"))?;
+    fs::write(
         bat_theme_dir.join("Catppuccin Mocha.tmTheme"),
+        BUILTIN_BAT_CATPPUCCIN_TMTHEME.as_bytes(),
     )
-    .map_err(|e| format!("复制 Catppuccin Mocha.tmTheme 失败: {e}"))?;
+    .map_err(|e| format!("写出 Catppuccin Mocha.tmTheme 失败: {e}"))?;
+    fs::write(
+        cfg_dir.join("gitconfig-delta"),
+        BUILTIN_GITCONFIG_DELTA.as_bytes(),
+    )
+    .map_err(|e| format!("写出 gitconfig-delta 失败: {e}"))?;
 
     if let Some(bat_exe) = find_executable("bat") {
         if let Ok(res) = run_process(&bat_exe, &["cache", "--build"], None, Some((log, "bat")), None).await {
@@ -477,28 +415,20 @@ async fn deploy_config_files(
         terminal.prompt_preset.trim().to_ascii_lowercase()
     };
     fs::write(home_p.join(".prompt-engine"), preset.as_bytes()).map_err(|e| e.to_string())?;
-    fs::write(
-        home_p.join(".winterm-repo"),
-        local_repo.to_string_lossy().as_bytes(),
-    )
-    .map_err(|e| e.to_string())?;
 
-    Ok(format!("配置已部署至 {profile_path_str}（预设={preset}）"))
+    Ok(format!("内置终端配置已部署至 {profile_path_str}（预设={preset}）"))
 }
 
-async fn configure_git_delta(
-    terminal: &TerminalSettingsConfig,
-    config_service: &ConfigService,
-    log: &LogService,
-) -> Result<String, String> {
+async fn configure_git_delta(log: &LogService) -> Result<String, String> {
     refresh_process_path();
     let git = find_executable("git").ok_or_else(|| "未检测到 git.exe。".to_string())?;
 
-    let local_repo = resolve_local_repo_path(terminal, config_service.base_dir());
-    let delta_path = local_repo.join("config").join("shared").join("gitconfig-delta");
-    if !delta_path.is_file() {
-        return Err("找不到 shared/gitconfig-delta，请先同步仓库。".into());
-    }
+    let home = std::env::var("USERPROFILE").map_err(|_| "无法获取 USERPROFILE")?;
+    let cfg_dir = Path::new(&home).join(".config");
+    fs::create_dir_all(&cfg_dir).map_err(|e| e.to_string())?;
+    let delta_path = cfg_dir.join("gitconfig-delta");
+    fs::write(&delta_path, BUILTIN_GITCONFIG_DELTA.as_bytes())
+        .map_err(|e| format!("写出内置 gitconfig-delta 失败: {e}"))?;
 
     let git_include = delta_path.to_string_lossy().replace('\\', "/");
     let existing = run_process(
@@ -510,10 +440,37 @@ async fn configure_git_delta(
     )
     .await?;
 
-    let already = existing
-        .stdout
-        .lines()
-        .any(|l| l.trim().eq_ignore_ascii_case(&git_include));
+    let mut already = false;
+    for line in existing.stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.eq_ignore_ascii_case(&git_include) {
+            already = true;
+            continue;
+        }
+        let normalized = trimmed.replace('\\', "/").to_ascii_lowercase();
+        if normalized.ends_with("/wocowterm-settings/config/shared/gitconfig-delta")
+            && !Path::new(trimmed).is_file()
+        {
+            let _ = run_process(
+                &git,
+                &[
+                    "config",
+                    "--global",
+                    "--fixed-value",
+                    "--unset",
+                    "include.path",
+                    trimmed,
+                ],
+                None,
+                None,
+                None,
+            )
+            .await;
+        }
+    }
 
     if !already {
         let add_res = run_process(
@@ -537,15 +494,6 @@ async fn configure_windows_terminal(
     config_service: &ConfigService,
     log: &LogService,
 ) -> Result<String, String> {
-    let local_repo = resolve_local_repo_path(terminal, config_service.base_dir());
-    let defaults_path = local_repo
-        .join("config")
-        .join("windows")
-        .join("windows-terminal-defaults.jsonc");
-    if !defaults_path.is_file() {
-        return Err("找不到 windows-terminal-defaults.jsonc，请先同步仓库。".into());
-    }
-
     let wt_path = ensure_wt_settings_initialized(log).await?;
 
     let existing_json = if wt_path.is_file() {
@@ -570,10 +518,9 @@ async fn configure_windows_terminal(
         "{}".to_string()
     };
 
-    let defaults_jsonc = fs::read_to_string(&defaults_path).map_err(|e| e.to_string())?;
     let merged = merge_windows_terminal_settings_json(
         &existing_json,
-        &defaults_jsonc,
+        BUILTIN_WT_DEFAULTS_JSONC,
         terminal.set_power_shell7_as_wt_default,
     )?;
 

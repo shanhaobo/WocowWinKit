@@ -51,7 +51,11 @@ impl ConfigService {
                 let trimmed = raw.trim_start_matches('\u{feff}');
                 match serde_json::from_str::<AppConfig>(trimmed) {
                     Ok(mut cfg) => {
+                        let old_version = cfg.schema_version;
                         Self::ensure_defaults(&mut cfg);
+                        if old_version < CURRENT_SCHEMA_VERSION {
+                            let _ = self.save(&cfg);
+                        }
                         cfg
                     }
                     Err(_) => Self::create_default_config(),
@@ -83,15 +87,6 @@ impl ConfigService {
     }
 
     pub fn ensure_defaults(cfg: &mut AppConfig) {
-        if cfg.terminal.local_repo_path.trim().is_empty()
-            || cfg
-                .terminal
-                .local_repo_path
-                .eq_ignore_ascii_case(r"%USERPROFILE%\.wocow\wocowterm-settings")
-        {
-            cfg.terminal.local_repo_path = "wocowterm-settings".to_string();
-        }
-
         if cfg.software_catalog.is_empty() {
             cfg.software_catalog = Self::create_default_software_catalog();
         } else {
@@ -120,6 +115,23 @@ impl ConfigService {
 
                 for new_id in ["rustup", "msvc-buildtools", "webview2", "dotnet10"] {
                     Self::append_if_missing(&mut cfg.software_catalog, &defaults, new_id);
+                }
+            }
+
+            if cfg.schema_version < 4 {
+                Self::append_if_missing(&mut cfg.software_catalog, &defaults, "python");
+            }
+
+            if cfg.schema_version < 5 {
+                for item in cfg.software_catalog.iter_mut() {
+                    if item.id == "git" && item.description.contains("wocowterm-settings") {
+                        item.description =
+                            "Git 版本控制、Git Delta 分页器配置与日常开发必备".to_string();
+                    }
+                    if item.id == "nodejs" && item.description.contains("wocowterm-settings") {
+                        item.description =
+                            "Tauri v2 前端构建、npm 及 claude-hud 所需运行时".to_string();
+                    }
                 }
             }
         }
@@ -175,6 +187,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "pwsh".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: true,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -191,6 +204,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "wt".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: true,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -207,6 +221,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "zoxide".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -223,6 +238,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fzf".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -239,6 +255,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "rg".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -255,6 +272,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fd".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -271,6 +289,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "bat".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -287,6 +306,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "eza".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -303,6 +323,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "delta".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -319,6 +340,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "starship".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -335,6 +357,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "oh-my-posh".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -351,6 +374,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "fastfetch".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -362,13 +386,14 @@ impl ConfigService {
                 name: "Git for Windows".into(),
                 group: SoftwareGroup::Dev,
                 category: "版本控制".into(),
-                description: "拉取 wocowterm-settings 仓库与日常开发必备".into(),
+                description: "Git 版本控制、Git Delta 分页器配置与日常开发必备".into(),
                 source: SoftwareInstallSource::Winget,
                 winget_id: "Git.Git".into(),
                 winget_override_args: String::new(),
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "git".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: true,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -385,6 +410,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "gh".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -401,6 +427,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "node".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: true,
                 is_selected: true,
@@ -417,6 +444,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "rustc".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -433,6 +461,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "vswhere-vc".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -449,6 +478,7 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "webview2-reg".into(),
+                pip_packages: Vec::new(),
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,
@@ -465,6 +495,34 @@ impl ConfigService {
                 custom_download_url: String::new(),
                 silent_args: "/S".into(),
                 detect_command: "dotnet".into(),
+                pip_packages: Vec::new(),
+                is_core_dependency: false,
+                is_terminal_dependency: false,
+                is_selected: true,
+            },
+            SoftwareItemConfig {
+                id: "python".into(),
+                name: "Python 3.13 + 常用科学计算与图像库".into(),
+                group: SoftwareGroup::Dev,
+                category: "Python 开发".into(),
+                description: "Python 3.13 运行时（自动加入 PATH）并自动通过 pip 预装 numpy、pillow、pandas、scipy、matplotlib、requests、tqdm、pyyaml、openpyxl".into(),
+                source: SoftwareInstallSource::Winget,
+                winget_id: "Python.Python.3.13".into(),
+                winget_override_args: "/quiet InstallAllUsers=0 PrependPath=1 Include_pip=1 Include_test=0".into(),
+                custom_download_url: String::new(),
+                silent_args: "/S".into(),
+                detect_command: "python".into(),
+                pip_packages: vec![
+                    "numpy".into(),
+                    "pillow".into(),
+                    "pandas".into(),
+                    "scipy".into(),
+                    "matplotlib".into(),
+                    "requests".into(),
+                    "tqdm".into(),
+                    "pyyaml".into(),
+                    "openpyxl".into(),
+                ],
                 is_core_dependency: false,
                 is_terminal_dependency: false,
                 is_selected: true,

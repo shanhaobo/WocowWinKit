@@ -27,8 +27,6 @@ export const api = {
   importConfig: (sourcePath: string) =>
     invoke<AppConfig>("import_config", { sourcePath }),
   getDefaultAiCliTools: () => invoke<AiCliItemConfig[]>("get_default_ai_cli_tools"),
-  resolveLocalRepoPath: (terminal: TerminalSettingsConfig) =>
-    invoke<string>("resolve_local_repo_path", { terminal }),
 
   runHealthCheck: (config: AppConfig) =>
     invoke<EnvironmentHealthReport>("run_health_check", { config }),

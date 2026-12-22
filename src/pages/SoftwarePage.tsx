@@ -34,19 +34,38 @@ interface Props {
 }
 
 function sourceDisplay(item: SoftwareItemConfig) {
-  if (item.source === "PowerShell7Msi") return "GitHub 最新稳定版 MSI / Winget";
+  const pipCount = item.pipPackages?.filter((p) => p.trim().length > 0).length ?? 0;
+  const pipSuffix = pipCount > 0 ? ` + pip (${pipCount} 库)` : "";
+  if (item.source === "PowerShell7Msi") return `GitHub 最新稳定版 MSI / Winget${pipSuffix}`;
   if (item.source === "Winget") {
+    if (pipCount > 0) {
+      return `winget: ${item.wingetId}${pipSuffix}`;
+    }
     return item.wingetOverrideArgs?.trim()
       ? `winget: ${item.wingetId} (含工作负载参数)`
       : `winget: ${item.wingetId}`;
   }
-  return `URL: ${item.customDownloadUrl}`;
+  return `URL: ${item.customDownloadUrl}${pipSuffix}`;
+}
+
+function sourceTooltip(item: SoftwareItemConfig) {
+  const parts = [sourceDisplay(item)];
+  if (item.wingetOverrideArgs?.trim()) {
+    parts.push(`--override "${item.wingetOverrideArgs.trim()}"`);
+  }
+  const pkgs = item.pipPackages?.map((p) => p.trim()).filter(Boolean) ?? [];
+  if (pkgs.length > 0) {
+    parts.push(`pip 预装库: ${pkgs.join(", ")}`);
+  }
+  return parts.join("\n");
 }
 
 function statusClass(status?: InstallStatus) {
   switch (status) {
     case "installed":
       return "text-[#a6e3a1]";
+    case "upgradeNeeded":
+      return "text-[#fab387]";
     case "installing":
       return "text-[#89b4fa]";
     case "failed":
@@ -83,12 +102,18 @@ export function SoftwarePage({
   const [customUrl, setCustomUrl] = useState("");
   const [detectCmd, setDetectCmd] = useState("");
   const [silentArgs, setSilentArgs] = useState("/S");
+  const [pipPackagesText, setPipPackagesText] = useState("");
   const [description, setDescription] = useState("");
 
   const handleAdd = () => {
     if (!name.trim()) return;
     if (source === "Winget" && !wingetId.trim()) return;
     if (source === "CustomUrl" && !customUrl.trim()) return;
+
+    const pipPackages = pipPackagesText
+      .split(/[\s,，;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     onAddItem({
       id: Math.random().toString(16).slice(2, 10),
@@ -102,6 +127,7 @@ export function SoftwarePage({
       customDownloadUrl: customUrl.trim(),
       silentArgs: silentArgs.trim() || "/S",
       detectCommand: detectCmd.trim(),
+      pipPackages,
       isCoreDependency: false,
       isTerminalDependency: false,
       isSelected: true,
@@ -112,6 +138,7 @@ export function SoftwarePage({
     setWingetOverrideArgs("");
     setCustomUrl("");
     setDetectCmd("");
+    setPipPackagesText("");
     setDescription("");
   };
 
@@ -119,11 +146,11 @@ export function SoftwarePage({
     <div className="flex h-full flex-col gap-3.5 overflow-hidden">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-[#cdd6f4]">
-          {isDev ? "开发软件（Tauri v2 / Git / SDK）" : "通用软件（终端与日常 CLI）"}
+          {isDev ? "开发软件（Tauri v2 / Git / Python / SDK）" : "通用软件（终端与日常 CLI）"}
         </h1>
         <p className="mt-1 text-sm text-[#a6adc8]">
           {isDev
-            ? "集中管理 Git、GitHub CLI (gh)、Node.js LTS、Rustup、VS 2022 C++ Build Tools (MSVC)、WebView2 与 .NET 10 SDK，支持一键装齐 Tauri v2 开发环境。"
+            ? "集中管理 Git、GitHub CLI (gh)、Node.js LTS、Rustup、VS 2022 C++ Build Tools (MSVC)、WebView2、.NET 10 SDK 与 Python 3.13（自动预装 numpy / pillow / pandas / scipy / matplotlib / requests / tqdm / pyyaml / openpyxl）。"
             : "预置 PowerShell 7 最新稳定版、Windows Terminal 及现代终端效率 CLI 工具；支持按需自由增删并持久化到 wocow-config.json。"}
         </p>
       </div>
@@ -224,6 +251,15 @@ export function SoftwarePage({
               className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa]"
             />
 
+            {isDev && (
+              <input
+                value={pipPackagesText}
+                onChange={(e) => setPipPackagesText(e.target.value)}
+                placeholder="pip 附加库（可选，逗号或空格分隔，如 numpy, pillow, pandas）"
+                className="font-mono-code rounded-lg border border-[#45475a] bg-[#11111b] px-3 py-1.5 text-xs text-[#cdd6f4] outline-none focus:border-[#89b4fa] md:col-span-3"
+              />
+            )}
+
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={detectCmd}
@@ -300,7 +336,9 @@ export function SoftwarePage({
                       className={`rounded-md px-2 py-0.5 text-[11px] ${
                         item.category.includes("Tauri")
                           ? "bg-[#cba6f7]/15 text-[#cba6f7]"
-                          : "bg-[#313244]/80 text-[#bac2de]"
+                          : item.category.includes("Python")
+                            ? "bg-[#94e2d5]/15 text-[#94e2d5]"
+                            : "bg-[#313244]/80 text-[#bac2de]"
                       }`}
                     >
                       {item.category}
@@ -308,11 +346,7 @@ export function SoftwarePage({
                   </td>
                   <td
                     className="font-mono-code max-w-[240px] truncate px-3 py-2.5 text-[#a6adc8]"
-                    title={
-                      item.wingetOverrideArgs
-                        ? `${sourceDisplay(item)}\n--override "${item.wingetOverrideArgs}"`
-                        : sourceDisplay(item)
-                    }
+                    title={sourceTooltip(item)}
                   >
                     {sourceDisplay(item)}
                   </td>
@@ -329,7 +363,7 @@ export function SoftwarePage({
                         onClick={() => onInstallSingle(item)}
                         className="rounded-lg bg-[#313244] px-2.5 py-1 text-[11px] font-medium text-[#cdd6f4] hover:bg-[#89b4fa] hover:text-[#11111b] disabled:opacity-50"
                       >
-                        安装
+                        {st?.status === "upgradeNeeded" ? "补装" : "安装"}
                       </button>
                       <button
                         disabled={isBusy}

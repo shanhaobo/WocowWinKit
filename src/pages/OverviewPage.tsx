@@ -48,7 +48,7 @@ export function OverviewPage({
           概览与一键装机
         </h1>
         <p className="mt-1 text-sm text-[#a6adc8]">
-          按严格依赖顺序自动完成：用户目录重定向 → PowerShell 7 最新版 / WT / Git → 终端 CLI 工具 → wocowterm-settings 美化 → 开发工具与自定义软件
+          按严格依赖顺序自动完成：用户目录重定向 → PowerShell 7 最新版 / WT / Git → 终端 CLI 工具 → 内置终端美化方案 → 开发工具与自定义软件
         </p>
       </div>
 
@@ -197,7 +197,7 @@ export function OverviewPage({
           <div className="rounded-xl border border-[#313244] bg-[#181825]/90 p-4">
             <div className="flex items-center gap-2 text-xs font-medium text-[#9399b2]">
               <Sparkles className="h-3.5 w-3.5 text-[#cba6f7]" />
-              wocowterm-settings 状态
+              内置终端美化状态
             </div>
             <div className="mt-2.5 space-y-1.5 text-sm">
               <div className="flex items-center justify-between gap-2">
@@ -205,10 +205,17 @@ export function OverviewPage({
                 <BoolBadge ok={!!health?.nerdFontInstalledHklm} trueText="已注册" falseText="未注册" />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#a6adc8]">当前预设</span>
-                <span className="font-medium text-[#cba6f7]">
-                  {health?.currentPromptPreset ?? "未设置"}
-                </span>
+                <span className="text-[#a6adc8]">内置配置 / 预设</span>
+                {health?.terminalConfigsDeployed ? (
+                  <BoolBadge
+                    ok={true}
+                    trueText={`已部署 (${health.currentPromptPreset})`}
+                  />
+                ) : (
+                  <span className="font-medium text-[#cba6f7]">
+                    {health?.currentPromptPreset ?? "未设置"}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -232,7 +239,7 @@ export function OverviewPage({
           <li>1. 用户目录重定向（先于 Profile 部署，确保 pwsh 的 $PROFILE 自动指向新文档目录）</li>
           <li>2. 核心基础依赖：PowerShell 7 最新稳定版（GitHub Releases MSI 优先，winget 备选）、Windows Terminal、Git</li>
           <li>3. 终端美化 CLI 工具与运行时（zoxide / fzf / rg / fd / bat / eza / delta / starship / oh-my-posh / fastfetch / Node.js）</li>
-          <li>4. wocowterm-settings 编排：拉取 cnb.cool 仓库 → 机器级 HKLM 字体 → PS7 模块 → 配置文件与主题 → Git Delta → WT 配色与默认切 PS7</li>
+          <li>4. 内置终端美化编排（免外部仓库克隆）：机器级 HKLM 字体 → PS7 模块 → 写出内置 Profile 与主题 → Git Delta → WT 配色与默认切 PS7</li>
           <li>5. 安装软件清单中其余开发工具（如 GitHub CLI）与用户自行追加的自定义软件</li>
         </ol>
       </div>

@@ -44,7 +44,6 @@ export default function App() {
   const [swStatuses, setSwStatuses] = useState<Record<string, SoftwareStatusResult>>({});
   const [aiStatuses, setAiStatuses] = useState<Record<string, AiCliStatusResult>>({});
   const [terminalSteps, setTerminalSteps] = useState<TerminalStepUiItem[]>(DEFAULT_TERMINAL_STEPS);
-  const [resolvedRepoPath, setResolvedRepoPath] = useState<string>("");
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [statusBarText, setStatusBarText] = useState<string>("就绪 — 正在初始化环境体检...");
@@ -84,9 +83,6 @@ export default function App() {
         setConfig(cfg);
         setLogs(initialLogs);
 
-        const repoPath = await api.resolveLocalRepoPath(cfg.terminal);
-        setResolvedRepoPath(repoPath);
-
         const inspected = await api.inspectFolders(cfg.folders.targetParentDirectory);
         setFolders(inspected);
 
@@ -112,14 +108,6 @@ export default function App() {
       }
     })();
   }, []);
-
-  useEffect(() => {
-    if (!config) return;
-    api
-      .resolveLocalRepoPath(config.terminal)
-      .then(setResolvedRepoPath)
-      .catch(() => {});
-  }, [config?.terminal.localRepoPath]);
 
   const runExclusive = async (initialText: string, task: () => Promise<void>) => {
     if (isBusy) {
@@ -415,7 +403,7 @@ export default function App() {
   const handleRunOneClick = async () => {
     if (!config) return;
     const ok = await confirm(
-      `即将按严格依赖顺序一键执行全部已选配置：\n1. 用户目录迁移至 ${config.folders.targetParentDirectory}\n2. 安装核心基础 (PowerShell 7 最新稳定版 / WT / Git)\n3. 安装终端美化 CLI 工具与运行时\n4. 拉取 wocowterm-settings 到 ${resolvedRepoPath} 并部署字体/主题/Profile/WT 默认配置（预设: ${config.terminal.promptPreset}）\n5. 安装清单中其余开发工具与自定义软件（含 GitHub CLI 等）\n\n确定开始一键执行吗？`,
+      `即将按严格依赖顺序一键执行全部已选配置：\n1. 用户目录迁移至 ${config.folders.targetParentDirectory}\n2. 安装核心基础 (PowerShell 7 最新稳定版 / WT / Git)\n3. 安装终端美化 CLI 工具与运行时\n4. 部署程序内置终端美化方案：机器级字体 / PS7 模块 / 主题与 Profile / Git Delta / WT 默认配置（预设: ${config.terminal.promptPreset}）\n5. 安装清单中其余开发工具与自定义软件（含 GitHub CLI 等）\n\n确定开始一键执行吗？`,
       { title: "一键全自动配置确认", kind: "info" },
     );
     if (!ok) return;
@@ -474,7 +462,7 @@ export default function App() {
                 WocowWinKit
               </div>
               <div className="text-[11px] font-medium text-[#89b4fa]">
-                {paths?.appVersion ?? "v2.1.1"} · Tauri
+                {paths?.appVersion ?? "v2.3.1"} · Tauri
               </div>
             </div>
           </div>
@@ -676,7 +664,6 @@ export default function App() {
               {activePage === "terminal" && (
                 <TerminalPage
                   settings={config.terminal}
-                  resolvedRepoPath={resolvedRepoPath}
                   steps={terminalSteps}
                   isBusy={isBusy}
                   onChangeSettings={(next) => setConfig({ ...config, terminal: next })}
